@@ -123,6 +123,10 @@ main{padding-top:24px;display:flex;flex-direction:column;gap:28px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 
 /*mx*/
+.l2sum tr.teamr td{background:var(--sunk,#eef3fa);padding:6px 8px;border-top:2px solid var(--line,#dbe4ef)}
+.teamtag{display:inline-block;font-weight:800;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft,#e3eefa);border-radius:99px;padding:2px 10px}
+.mx tr.teamh td{background:var(--surface,#fff);padding:14px 14px 6px;border-bottom:0}
+
 /* ---------- successor matrix (SGM, PGM, PD/PM) ---------- */
 .mx{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface,#fff);border:1px solid var(--line,#e2eaf4);border-radius:16px;overflow:hidden}
 .mx th{padding:0;border-bottom:1px solid var(--line,#e2eaf4);background:var(--sunk,#f6f9fd);vertical-align:middle}
@@ -789,6 +793,7 @@ function incEdit(p){
     <div class="fields">
       <div class="field" style="grid-column:span 2"><label for="f-role-${p.id}">Position name</label><input id="f-role-${p.id}" data-f="role" value="${esc(p.role)}"></div>
       ${p.track==="L2"?f("full","Full title",p.full,'placeholder="Optional"'):`<div class="field"><label for="f-cat-${p.id}">Category</label><select id="f-cat-${p.id}" data-f="cat">${cats.map(c=>`<option ${c===p.cat?"selected":""}>${esc(c)}</option>`).join("")}</select></div>`}
+      ${p.track!=="L2"?`<div class="field"><label for="f-team-${p.id}">Team</label><input id="f-team-${p.id}" data-f="team" list="teamlist-${p.id}" value="${esc(p.team||teamOf(p))}" placeholder="e.g. Green, Brown"><datalist id="teamlist-${p.id}">${teamOrder(posList(p.track)).map(t=>`<option value="${esc(t)}">`).join("")}</datalist></div>`:""}
       ${f("pgrade","Position grade",p.pgrade,'placeholder="e.g. J00, M16"')}
       <div class="field"><label for="f-status-${p.id}">Status</label><select id="f-status-${p.id}" data-f="status">${POS_ST.map(x=>`<option ${st===x?"selected":""}>${x}</option>`).join("")}</select></div>
       ${f("stNote","Status note",p.stNote,'placeholder="e.g. Close 24 Aug 26"')}
@@ -820,7 +825,9 @@ function vTrack(tr){
   }
   const cats=[...new Set(ps.map(p=>p.cat))];
   const editCat=cats.find(cat=>{const cp=ps.filter(p=>p.cat===cat);return S.editing==="pool:"+cp[0].pool||cp.some(p=>S.editing==="pos:"+p.id)});
-  const rows=cats.filter(c=>c!==editCat).map(cat=>{const cps=ps.filter(p=>p.cat===cat).filter(pass);if(!cps.length)return "";const poolId=ps.find(p=>p.cat===cat).pool;return mxCat(tr,cat,ps,cps,poolId,S.pools[poolId])}).join("");
+  const tOrd=teamOrder(ps);const catTeam=cat=>teamOf(ps.find(p=>p.cat===cat));
+  const rows=tOrd.map(T=>{const body=cats.filter(c=>c!==editCat&&catTeam(c)===T).map(cat=>{const cps=ps.filter(p=>p.cat===cat).filter(pass);if(!cps.length)return "";const poolId=ps.find(p=>p.cat===cat).pool;return mxCat(tr,cat,ps,cps,poolId,S.pools[poolId])}).join("");
+    return body?`<tr class="teamh"><td colspan="4"><span class="teamtag">${esc(T)}</span></td></tr>${body}`:""}).join("");
   const editBlock=editCat?`<div style="display:flex;flex-direction:column;gap:30px;margin-top:14px">${[editCat].map(cat=>{
     const cps=ps.filter(p=>p.cat===cat).filter(pass);const pool=S.pools[ps.find(p=>p.cat===cat).pool];const poolId=ps.find(p=>p.cat===cat).pool;
     if(!cps.length)return"";
@@ -828,7 +835,7 @@ function vTrack(tr){
     const ed=S.editing==="pool:"+poolId;
     return `<div class="cat-block"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h3 style="font-size:16px">${esc(cat)}</h3><span class="faint num" style="font-size:13px">${ps.filter(p=>p.cat===cat).length} positions · ${c.t} successors</span></div>
     <div class="cat-grid">
-      <div class="tbl-wrap"><table><thead><tr><th>Position</th><th>Pos. gr.</th><th>Incumbent</th><th>Status</th><th></th></tr></thead><tbody>${cps.map(p=>posRow(p)).join("")}</tbody></table></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Position</th><th>Grade</th><th>Incumbent</th><th>Status</th><th></th></tr></thead><tbody>${cps.map(p=>posRow(p)).join("")}</tbody></table></div>
       <div class="card" data-poolcard="${poolId}"><div class="card-h"><div class="top"><h3>Successor bench</h3><span class="faint num" style="font-size:12px">R0 ${c.R0} · R1 ${c.R1} · R2 ${c.R2}</span></div>${stackBar(c,6)}</div>
         <div class="bench">${ed?benchEdit(pool,poolId):benchView(pool)}</div>
         <div class="card-f">${editedLine(pool)}${ed?`<div class="edit-actions"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-savepool="${poolId}">Save bench</button></div>`:(S.canWrite?`<button class="btn" data-edit="pool:${poolId}">Edit successors</button>`:"")}</div>
@@ -851,7 +858,7 @@ function mxHead(first){return `<thead><tr><th style="width:${first}"><div class=
 function mxInc(p){const vac=isVacant(p);const ret=incRet(p);
   if(vac)return `<span class="vac">VACANT</span>${p.stNote&&statusLine(p)?`<div style="margin-top:4px">${statusLine(p)}</div>`:""}`;
   return `<div class="incb">${mxAvatar(p.incumbent)}<div style="min-width:0"><button class="linkish" style="font-weight:600;text-align:left" data-person="${esc(p.incumbent)}">${esc(p.incumbent)}</button>
-    <div class="incm">${[p.grade,posAge(p)?posAge(p)+" yrs":"",p.jik?"JIK "+p.jik:"",ret?"retires "+fmtD(ret):""].filter(Boolean).map(esc).join(" · ")}</div>${statusLine(p)?`<div style="margin-top:3px">${statusLine(p)}</div>`:""}</div></div>`}
+    <div class="incm">${[posAge(p)?posAge(p)+" yrs":"",p.jik?"JIK "+p.jik:"",ret?"retires "+fmtD(ret):""].filter(Boolean).map(esc).join(" · ")}</div>${statusLine(p)?`<div style="margin-top:3px">${statusLine(p)}</div>`:""}</div></div>`}
 function mxFlags(p){const rk=risks(p).filter(r=>!(isVacant(p)&&/vacant/i.test(r[1])));return rk.length?`<div class="flags">${rk.map(r=>`<span class="flag ${r[0]}" title="${esc(r[2])}">${esc(r[1])}</span>`).join("")}</div>`:""}
 function mxL2(ps){
   return `<div class="mx-wrap"><table class="mx">${mxHead("30%")}<tbody>${ps.map(p=>{
@@ -876,23 +883,30 @@ function posRow(p){
   return `<tr id="pos-${p.id}"><td><strong style="font-weight:600">${esc(p.role)}</strong></td><td class="mono">${esc(p.pgrade||"")}</td><td>${vac?`<span class="vac">VACANT</span>`:`<button class="linkish" style="font-weight:500" data-person="${esc(p.incumbent)}">${esc(p.incumbent)}</button><div class="faint mono" style="font-size:11.5px">${esc(p.grade||"")}${posAge(p)?` · age ${posAge(p)}`:""}</div>`}</td><td>${st}</td><td class="act">${S.canWrite?`<button class="btn ghost" data-edit="pos:${p.id}" aria-label="Edit ${esc(p.role)}">Edit</button>`:""}</td></tr>`;
 }
 function incRet(p){const st=S.staffIdx?.[skey(p.incumbent||"")];return st?.ret||(parseDate(p.retire)?p.retire:"")}
+/* team (Green, Brown, Thermal ...) for PGM and PD/PM: set on the position, else read from the category name */
+const TEAM_WORDS=["Green","Brown","Thermal","Hydro","Solar","Renewable","RE","Gas","Coal","Subsidiary","Subsidiaries","Remaco","International","Domestic","Project"];
+function teamOf(p){if(!p)return "Other";if(p.team&&String(p.team).trim())return String(p.team).trim();const c=String(p.cat||"");
+  for(const w of TEAM_WORDS){if(new RegExp("\\b"+w+"\\b","i").test(c))return w}const m=c.trim().split(/[\s\-–(/]+/)[0];return m||"Other"}
+function teamOrder(ps){const t=[];ps.forEach(p=>{const k=teamOf(p);if(!t.includes(k))t.push(k)});return t}
 /* contract end date comes from the incumbent's talent card */
 function incContract(p){if(!p?.incumbent||isVacant(p))return "";const st=S.staffIdx?.[skey(p.incumbent)];const cards=Object.values(S.tc?.cards||{});
   const c=(st?.sn&&cards.find(x=>String(x.staffId||"")===String(st.sn)))||cards.find(x=>skey(x.name)===skey(p.incumbent));return c?.contractEndDate||""}
 function l2Summary(ps,tr="L2"){
+  if(tr!=="L2"){const to=teamOrder(ps);ps=[...ps].sort((a,b)=>to.indexOf(teamOf(a))-to.indexOf(teamOf(b)))}
   const rows=ps.map(p=>{const c=counts(S.pools[p.pool]?.successors);return {p,c,rk:risks(p),vac:isVacant(p),ret:incRet(p)}});
   const k={pos:ps.length,inpost:rows.filter(r=>!r.vac).length,vac:rows.filter(r=>r.vac).length,noR0:rows.filter(r=>r.c.R0===0).length,
     ret:rows.filter(r=>!r.vac&&r.ret&&(retSoon(r.ret)||parseDate(r.ret)<new Date())).length,noms:[...new Set(ps.map(p=>p.pool))].reduce((a,id)=>a+counts(S.pools[id]?.successors).t,0)};
   const tile=(v,l,cls)=>`<div class="${v&&cls?cls:""}"><div class="v num">${v}</div><div class="l">${l}</div></div>`;
   const kp=`<div class="l2sum-kpis">${tile(k.pos,"Positions")}${tile(k.inpost,"Incumbent in post")}${tile(k.vac,"Vacant / in process","bad")}${tile(k.noR0,"Without R0","bad")}${tile(k.ret,"Retiring ≤ 18 mo / past","warn")}${tile(k.noms,"Successors named")}</div>`;
   const n=v=>`<td class="n ${v?"":"zero"}">${v}</td>`;
-  const tb=`<div class="tbl-wrap"><table class="l2sum"><thead><tr><th>#</th><th>Position</th><th>Pos. gr.</th><th>Incumbent</th><th>Grade</th><th>Age</th><th>Retirement</th><th>Contract end</th><th>Status</th><th title="Ready now">R0</th><th title="1–2 yrs">R1</th><th title="3–5 yrs">R2</th><th>Total</th><th>Flags</th></tr></thead><tbody>
-  ${rows.map((r,i)=>{const p=r.p;const st=r.vac?`<span class="status bad">${esc(p.status||"Vacant")}</span>`:(statusLine(p)||`<span class="status muted">In post</span>`);
-    return `<tr class="${r.rk.some(x=>x[0]==="crit")?"crit":""}"><td class="num faint">${i+1}</td>
+  const tb=`<div class="tbl-wrap"><table class="l2sum"><thead><tr><th>#</th><th>Position</th><th>Incumbent</th><th>Grade</th><th>Age</th><th>Retirement</th><th>Contract end</th><th>Status</th><th title="Ready now">R0</th><th title="1–2 yrs">R1</th><th title="3–5 yrs">R2</th><th>Total</th><th>Flags</th></tr></thead><tbody>
+  ${rows.map((r,i)=>{const p=r.p;const tm=tr!=="L2"&&(i===0||teamOf(rows[i-1].p)!==teamOf(p))?(()=>{const T=teamOf(p);const tp=rows.filter(x=>teamOf(x.p)===T);const pl=[...new Set(tp.map(x=>x.p.pool))].reduce((a,id)=>{const c=counts(S.pools[id]?.successors);a.R0+=c.R0;a.R1+=c.R1;a.R2+=c.R2;a.t+=c.t;return a},{R0:0,R1:0,R2:0,t:0});
+      return `<tr class="teamr"><td colspan="8"><span class="teamtag">${esc(T)}</span><span class="faint" style="font-size:11.5px;margin-left:8px">${tp.length} position${tp.length===1?"":"s"}${tp.filter(x=>x.vac).length?` · ${tp.filter(x=>x.vac).length} vacant`:""}</span></td><td class="n">${pl.R0}</td><td class="n">${pl.R1}</td><td class="n">${pl.R2}</td><td class="n"><strong>${pl.t}</strong></td><td></td></tr>`})():"";
+    const st=r.vac?`<span class="status bad">${esc(p.status||"Vacant")}</span>`:(statusLine(p)||`<span class="status muted">In post</span>`);
+    return `${tm}<tr class="${r.rk.some(x=>x[0]==="crit")?"crit":""}"><td class="num faint">${i+1}</td>
     <td class="pn"><button class="linkish" style="font-weight:600;text-align:left" data-goto="${tr}" data-pos="${p.id}" title="${esc(p.full&&p.full!==p.role?p.full:"Go to position detail")}">${esc(p.role)}</button>${tr!=="L2"&&p.cat?`<div class="faint" style="font-size:11.5px">${esc(p.cat)}</div>`:""}</td>
-    <td class="mono">${esc(p.pgrade||"")}</td>
     <td class="incn">${r.vac||!p.incumbent?`<span class="vac">VACANT</span>`:`<button class="linkish" style="text-align:left" data-person="${esc(p.incumbent)}">${esc(p.incumbent)}</button>`}</td>
-    <td class="mono">${r.vac?"":esc(p.grade||"")}</td><td class="num">${r.vac?"":(posAge(p)??"")}</td>
+    <td class="mono">${esc(p.pgrade||p.grade||"")}</td><td class="num">${r.vac?"":(posAge(p)??"")}</td>
     <td class="num" style="white-space:nowrap">${r.vac||!r.ret?"":(retSoon(r.ret)||parseDate(r.ret)<new Date())?`<span class="status warn" title="${parseDate(r.ret)<new Date()?"Past retirement date — check extension/contract":"Retiring within 18 months"}">${fmtD(r.ret)}</span>`:fmtD(r.ret)}</td>
     <td class="num" style="white-space:nowrap">${(()=>{const ce=r.vac?"":incContract(p);if(!ce)return "";const d=parseDate(ce);const soon=d&&monthsTo(d)<=12;return soon?`<span class="status warn" title="${d<new Date()?"Contract end date has passed":"Contract ends within 12 months"}">${fmtD(ce)}</span>`:fmtD(ce)})()}</td>
     <td>${st}</td>${n(r.c.R0)}${n(r.c.R1)}${n(r.c.R2)}<td class="n"><strong>${r.c.t}</strong></td>
@@ -1249,7 +1263,7 @@ async function savePool(poolId,root,label){
 async function savePos(pid,root){
   const p=S.positions[pid];const v=readInc(root);const ch=[];
   if(!v.role){toast("Enter a position name before saving.");throw{code:"skip"}}
-  const lab={role:"Position",full:"Full title",cat:"Category",pgrade:"Position grade",status:"Status",stNote:"Status note",incumbent:"Incumbent",grade:"Incumbent grade",age:"Age",jik:"JIK",retire:"Retirement"};
+  const lab={role:"Position",full:"Full title",cat:"Category",team:"Team",pgrade:"Position grade",status:"Status",stNote:"Status note",incumbent:"Incumbent",grade:"Incumbent grade",age:"Age",jik:"JIK",retire:"Retirement"};
   Object.keys(v).forEach(k=>{if(lab[k]&&String(p[k]??"")!==String(v[k]??""))ch.push(`${lab[k]}: ${p[k]||"—"} → ${v[k]||"—"}`)});
   if(!ch.length)return null;
   if(!v.incumbent&&v.status==="In post")v.status="Vacant";
