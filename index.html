@@ -123,6 +123,17 @@ main{padding-top:24px;display:flex;flex-direction:column;gap:28px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 
 /*mx*/
+table.mx.mx-inc td{padding:8px 12px}
+table.mx.mx-inc .incb{background:none;padding:0;gap:8px;align-items:center}
+table.mx.mx-inc .av{width:28px;height:28px;font-size:10.5px}
+table.mx.mx-inc .incm{font-size:11.5px;margin-top:0;line-height:1.35}
+table.mx.mx-inc .pn{font-size:12.5px;margin-bottom:4px}
+table.mx.mx-inc .cntb{margin-bottom:5px;font-size:10.5px}
+table.mx.mx-inc td.rc{min-width:150px}
+table.mx.mx-inc tr.teamh td{padding:12px 12px 4px}
+table.mx.mx-inc .inc-ed{padding:1px 9px;font-size:12px;flex:none}
+table.mx.mx-inc tr.inc-row:hover td{background:var(--sunk,#f6f9fd)}
+
 .l2sum tr.teamr td{background:var(--sunk,#eef3fa);padding:6px 8px;border-top:2px solid var(--line,#dbe4ef)}
 .teamtag{display:inline-block;font-weight:800;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft,#e3eefa);border-radius:99px;padding:2px 10px}
 .mx tr.teamh td{background:var(--surface,#fff);padding:14px 14px 6px;border-bottom:0}
@@ -571,7 +582,7 @@ function isEditor(){return S.auth.role==="editor"}
 function isFull(){return isOwnerSession()||isEditor()}
 function secretView(){return !(isFull()||isViewer())}
 const OPEN_TABS=[["talentcard","Talent Card"],["staff","Staff directory"]];
-const TABS=[["overview","Overview"],["L2","SGM & L2 Leadership"],["PGM","PGM / Subsidiary"],["PDPM","PD / PM"],["talent","Talent pool"],["talentcard","Talent Card"],["staff","Staff directory"],["sync","L2 Syndication"],["log","Activity"]];
+const TABS=[["overview","Overview"],["L2","SGM & L2 Leadership"],["PGM","PGM / Subsidiary"],["PDPM","PD / PM"],["inc","SGM/M16/M15 incumbent"],["talent","Talent pool"],["talentcard","Talent Card"],["staff","Staff directory"],["sync","L2 Syndication"],["log","Activity"]];
 const S={syncs:{},syncYear:null,confirmDel:null,staff:[],staffIdx:{},staffInfo:null,staffChunks:{},sf:{q:"",dept:"",g:"",lim:150},tab:"overview",positions:{},pools:{},people:{},sync:[],log:[],db:null,user:null,uid:null,canWrite:true,editing:null,filter:"all",loaded:{p:false,q:false}};
 try{const t=localStorage.getItem("gsp.tab");if(t&&TABS.some(x=>x[0]===t))S.tab=t}catch(e){}
 
@@ -637,10 +648,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-setp],[dat
   if(b.hasAttribute("data-setreset")){S.prefs={...PREF_DEF};savePrefs();applyPrefs();render();openSettings();return}
   setPref(b.dataset.setp,b.dataset.v)});
 document.addEventListener("change",e=>{if(e.target.matches("[data-setstart]")){S.prefs.start=e.target.value;savePrefs()}});
-const TAB_ICONS={"overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "L2": "<circle cx=\"12\" cy=\"5\" r=\"2.5\"/><circle cx=\"5\" cy=\"19\" r=\"2.5\"/><circle cx=\"19\" cy=\"19\" r=\"2.5\"/><path d=\"M12 7.5v4M12 11.5H5v5M12 11.5h7v5\"/>", "PGM": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6\"/>", "PDPM": "<path d=\"M3 20h18M6 20V10l4-3v13M14 20V4l4 3v13\"/>", "talent": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20a6.5 6.5 0 0 1 13 0\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M15.5 14.2A5 5 0 0 1 21.5 19\"/>", "talentcard": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><circle cx=\"9\" cy=\"11\" r=\"2.5\"/><path d=\"M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3\"/>", "staff": "<path d=\"M4 6h16M4 12h16M4 18h10\"/>", "sync": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "ai": "<path d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/><path d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/>", "log": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>"};
+const TAB_ICONS={"overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "L2": "<circle cx=\"12\" cy=\"5\" r=\"2.5\"/><circle cx=\"5\" cy=\"19\" r=\"2.5\"/><circle cx=\"19\" cy=\"19\" r=\"2.5\"/><path d=\"M12 7.5v4M12 11.5H5v5M12 11.5h7v5\"/>", "PGM": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6\"/>", "PDPM": "<path d=\"M3 20h18M6 20V10l4-3v13M14 20V4l4 3v13\"/>", "inc": "<path d=\"M4 6h16M4 12h10M4 18h7\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>", "talent": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20a6.5 6.5 0 0 1 13 0\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M15.5 14.2A5 5 0 0 1 21.5 19\"/>", "talentcard": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><circle cx=\"9\" cy=\"11\" r=\"2.5\"/><path d=\"M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3\"/>", "staff": "<path d=\"M4 6h16M4 12h16M4 18h10\"/>", "sync": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "ai": "<path d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/><path d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/>", "log": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>"};
 function tabIcon(k){const p=TAB_ICONS[k];return p?`<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`:""}
 function renderTabs(){
-  const n={L2:posList("L2").length,PGM:posList("PGM").length,PDPM:posList("PDPM").length};
+  const n={L2:posList("L2").length,PGM:posList("PGM").length,PDPM:posList("PDPM").length,inc:(S.staff||[]).filter(r=>incBand(r.g)).length||null};
   const restricted=tcRestricted();document.querySelector(".search").hidden=restricted;
   const tabs=(!S.auth.role||S.auth.role==="pending")?[]:restricted?[["talentcard","My Talent Card"]]:secretView()?OPEN_TABS:isOwnerSession()?[...TABS,["ai","AI Analyst"]]:TABS;
   if(!S.auth.role)document.querySelector(".search").hidden=true;
@@ -660,7 +671,7 @@ function render(){
   if(!S.loaded.p||!S.loaded.q){m.innerHTML=`<div class="empty">Loading succession data…</div>`+syncNotice();return}
   if(!Object.keys(S.positions).length&&isOwnerSession()){m.innerHTML=importPage()+syncNotice();return}
   if(!Object.keys(S.positions).length){m.innerHTML=`<div class="empty"><h2 style="font-size:17px;margin-bottom:6px">No positions yet</h2>Succession data appears here once it is loaded into the portal.</div>`+syncNotice();return}
-  const f={overview:vOverview,L2:()=>vTrack("L2"),PGM:()=>vTrack("PGM"),PDPM:()=>vTrack("PDPM"),talent:vTalent,staff:vStaff,sync:vSync,log:vLog,ai:vAI}[S.tab]||vOverview;
+  const f={overview:vOverview,L2:()=>vTrack("L2"),PGM:()=>vTrack("PGM"),PDPM:()=>vTrack("PDPM"),inc:vInc,talent:vTalent,staff:vStaff,sync:vSync,log:vLog,ai:vAI}[S.tab]||vOverview;
   m.innerHTML=rq+revBar(S.tab)+f()+syncNotice();
   if(S.tab==="overview")ovAfter();
   if(S.tab==="log")paintLogNames();
@@ -849,10 +860,10 @@ function vTrack(tr){
 S.mxOpen=S.mxOpen||{};
 function mxIni(n){return String(n||"").replace(/\b(bin|binti|bt|b|a\/l|a\/p|dato'?|datuk|dr|ir|ts|haji|hj)\b\.?/gi," ").trim().split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase()}
 function mxAvatar(name){const c=S.tc?.cards?Object.values(S.tc.cards).find(x=>skey(x.name)===skey(name)):null;return `<div class="av">${c?.photoDataUrl?`<img alt="" src="${esc(c.photoDataUrl)}">`:esc(mxIni(name))}</div>`}
-function mxCols(pool,key){const list=sortS(pool?.successors||[]);
+function mxCols(pool,key,quiet){const list=sortS(pool?.successors||[]);const none=quiet&&!list.length;
   return ["R0","R1","R2"].map((k,i)=>{const L=list.filter(x=>x.r===k);const ok=key+":"+k;const open=!!S.mxOpen[ok];const show=open?L:L.slice(0,5);
     return `<td class="rc">${L.length?`<span class="cntb k${i}">${L.length} ${L.length===1?"successor":"successors"}</span>`:""}
-      ${show.map(x=>`<div class="pn"><span><button class="linkish" data-person="${esc(x.n)}">${esc(x.n)}</button>${x.note?`<span class="nt">${esc(x.note)}</span>`:""}</span><small>${esc(liveGrade(x.n,x.g))}</small></div>`).join("")||(k==="R0"?`<span class="nor0">No R0</span>`:`<span class="faint">—</span>`)}
+      ${show.map(x=>`<div class="pn"><span><button class="linkish" data-person="${esc(x.n)}">${esc(x.n)}</button>${x.note?`<span class="nt">${esc(x.note)}</span>`:""}</span><small>${esc(liveGrade(x.n,x.g))}</small></div>`).join("")||(k==="R0"&&!none?`<span class="nor0">No R0</span>`:k==="R0"&&none?`<span class="faint" style="font-size:12px">No successors yet</span>`:`<span class="faint">—</span>`)}
       ${L.length>5?`<button class="more" data-mxmore="${esc(ok)}">${open?"Show less ▲":`+ ${L.length-5} more`}</button>`:""}</td>`}).join("")}
 function mxHead(first){return `<thead><tr><th style="width:${first}"><div class="h">${first==="34%"?"Positions &amp; incumbents in this category":"Position &amp; incumbent"}</div></th><th><div class="rh k0">R0 · Ready now</div></th><th><div class="rh k1">R1 · 1–2 yrs</div></th><th><div class="rh k2">R2 · 3–5 yrs</div></th></tr></thead>`}
 function mxInc(p){const vac=isVacant(p);const ret=incRet(p);
@@ -875,6 +886,58 @@ function mxCat(tr,cat,ps,cps,poolId,pool){
   return `<tr class="catr"><td colspan="4"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:15px">${esc(cat)}</strong><span class="faint" style="font-size:12.5px">${(n=>n+(n===1?" position":" positions"))(ps.filter(p=>p.cat===cat).length)} · ${c.t} ${c.t===1?"successor":"successors"} · ${editedLine(pool)}</span><span style="flex:1"></span>${S.canWrite?`<button class="btn" data-edit="pool:${poolId}">Edit successors</button>`:""}</div></td></tr>
   <tr><td>${cps.map(p=>`<div class="pbox" id="pos-${p.id}"><div class="tt"><strong>${esc(p.role)} <span class="mono faint" style="font-size:11px;font-weight:500">${esc(p.pgrade||"")}</span></strong>${S.canWrite?`<button class="btn ghost" style="padding:2px 9px" data-edit="pos:${p.id}">Edit</button>`:""}</div><div style="margin-top:6px">${mxInc(p)}</div>${mxFlags(p)}</div>`).join("")}</td>
   ${mxCols(pool,poolId)}</tr>`}
+
+/* ---------- SGM / M16 / M15 incumbents (from staffing) ---------- */
+/* CM and M are the same grade; the C marks a contract appointment */
+function incBand(g){const x=String(g||"").toUpperCase().trim();if(/^C?J00/.test(x))return "J00";const m=x.match(/^C?M(16|15)\b/);return m?"M"+m[1]:null}
+S.incQ="";S.incData={bySn:{},ce:{}};
+function incHeld(r){const k=skey(r.n);return posList().filter(p=>p.incumbent&&!isVacant(p)&&skey(p.incumbent)===k)}
+function incCard(r){const cards=S.tc?.cards||{};if(r.sn&&cards[r.sn])return [r.sn,cards[r.sn]];return Object.entries(cards).find(([,c])=>(r.sn&&String(c.staffId||"")===String(r.sn))||skey(c.name)===skey(r.n))||null}
+function incCE(r){const h=incHeld(r)[0];if(h){const v=incContract(h);if(v)return v}const c=incCard(r);return c?.[1]?.contractEndDate||S.incData?.ce?.[r.sn]||""}
+function incPool(r){const h=incHeld(r)[0];if(h)return {held:h,poolId:h.pool,pool:S.pools[h.pool]||{successors:[]}};return {held:null,poolId:null,pool:{successors:S.incData?.bySn?.[r.sn]||[]}}}
+function vInc(){
+  if(!(S.staff||[]).length)return `<section><div class="section-head"><h2>SGM/M16/M15 incumbent</h2></div><div class="empty">Upload the staffing data in Staff directory to see this list.</div></section>`;
+  const q=S.incQ.trim().toLowerCase();
+  const all=S.staff.filter(r=>incBand(r.g));
+  const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeld(r).map(p=>p.role)].join(" ").toLowerCase().includes(q));
+  const can=isFull();
+  const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort((a,b)=>a.n.localeCompare(b.n));if(!L.length)return "";
+    const nc=L.filter(r=>/^C/i.test(r.g)).length;const withS=L.filter(r=>(incPool(r).pool.successors||[]).length).length;
+    return `<tr class="teamh"><td colspan="4"><span class="teamtag">${label}</span><span class="faint" style="font-size:12px;margin-left:8px">${L.length} ${L.length===1?"person":"people"}${nc?` · ${nc} on contract`:""} · ${withS} with successors</span></td></tr>`+L.map(r=>incRow(r,can)).join("")};
+  const body=sec("J00","J00 · SGM")+sec("M16","M16 / CM16")+sec("M15","M15 / CM15");
+  return `<section><div class="section-head"><div><div class="eyebrow">From staffing data${S.staffInfo?.asOf?" · "+esc(S.staffInfo.asOf):""} · CM = same grade as M, on contract</div><h2>SGM/M16/M15 incumbent</h2></div>${legend}</div>
+  <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 320px"><label for="inc-q">Search</label><input id="inc-q" type="search" data-incq value="${esc(S.incQ)}" placeholder="Name, staff no., position or department" autocomplete="off"></div><span class="faint" style="font-size:12.5px;align-self:end">${rows.length} of ${all.length} people</span></div>
+  ${body?`<div class="mx-wrap"><table class="mx mx-inc">${mxHead("38%").replace("Position &amp; incumbent","Incumbent")}<tbody>${body}</tbody></table></div>`:`<div class="empty">No one matches “${esc(S.incQ)}”.</div>`}</section>`}
+function incRow(r,can){
+  const held=incHeld(r);const P=incPool(r);const key="inc:"+r.sn;const ce=incCE(r);const ret=r.ret;
+  const contract=/^C/i.test(r.g);const cd=parseDate(ce);const ceSoon=cd&&monthsTo(cd)<=12;
+  const edBtn=can&&S.editing!==key?`<button class="btn ghost inc-ed" data-edit="${esc(key)}" title="Edit successors and contract end">Edit</button>`:"";
+  const info=`<div class="incb">${mxAvatar(r.n)}<div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="min-width:0"><button class="linkish" style="font-weight:600;text-align:left" data-person="${esc(r.n)}">${esc(r.n)}</button> <span class="mono faint" style="font-size:11px;white-space:nowrap">${esc(r.g)}</span>${contract?` <span class="flag warn" style="font-size:9px;padding:0 6px">Contract</span>`:""}</span>${edBtn}</div>
+    <div class="incm">${esc(r.pos||"")}${r.job&&r.job!==r.pos?" · "+esc(r.job):""}${staffAge(r)!=null?" · "+staffAge(r)+" yrs":""}${ret?" · retires "+esc(fmtD(ret)):""}</div>
+    ${ce?`<div class="incm">${ceSoon?`<span class="status warn">Contract ends ${fmtD(ce)}</span>`:`Contract ends ${fmtD(ce)}`}</div>`:""}
+    ${held.length?`<div class="incm" style="margin-top:3px">${held.map(p=>`<button class="linkish" style="font-size:12px" data-goto="${p.track}" data-pos="${p.id}">${esc(TRACKS[p.track].short)} · ${esc(p.role)}</button>`).join(" · ")}</div>`:""}</div></div>`;
+  if(S.editing===key){
+    return `<tr id="inc-${esc(r.sn)}"><td colspan="4"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px" class="inc-edit">
+      <div>${info}<div class="field" style="margin-top:10px"><label for="inc-ce">Contract end date</label><input id="inc-ce" type="date" value="${esc(ce)}"></div>
+      <div class="faint" style="font-size:12px;margin-top:6px">${held.length?`Successors here are the bench of <b>${esc(TRACKS[held[0].track].short+" · "+held[0].role)}</b>; changes show in that tab too.`:"This person has no position in the succession plan, so the successors are kept on this page."}</div>
+      ${canEditStaff()?`<button class="btn ghost" style="margin-top:8px" data-sfedit="${esc(r.sn)}">Edit staff record</button>`:""}</div>
+      <div class="bench" data-incbench>${benchEdit(P.pool,P.poolId||key)}</div></div>
+      <div class="edit-actions" style="margin-top:10px"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-incsave="${esc(r.sn)}">Save</button></div></td></tr>`}
+  return `<tr id="inc-${esc(r.sn)}" class="inc-row"><td>${info}</td>${mxCols(P.pool,"inc-"+r.sn,true)}</tr>`}
+async function incSave(sn,root){
+  const r=S.staffById[String(sn)];if(!r)return null;const P=incPool(r);let changed=null;
+  const ce=(root.querySelector("#inc-ce")?.value||"").trim();const old=incCE(r);
+  if(P.poolId){const res=await savePool(P.poolId,root,TRACKS[P.held.track].short+" "+P.held.role);if(res===false)throw{code:"skip"};if(res)changed=true}
+  else{const list=readBench(root);const d=dupCheck(list);if(d){toast(`${d} is listed twice. Remove one entry before saving.`);throw{code:"skip"}}
+    const before=S.incData?.bySn?.[sn]||[];const ch=diffBench(before,list);const g=list.some(x=>{const o=before.find(b=>norm(b.n)===norm(x.n));return o&&(o.g!==x.g||o.note!==x.note)});
+    if(ch.length||g){const nx={...(S.incData||{}),bySn:{...(S.incData?.bySn||{}),[sn]:list}};S.incData=nx;await S.db.doc("meta/incsucc").set(nx);await logIt(`updated successors for ${r.n}`,ch.join(" · ")||"Grade or note changes","INC");changed=true}}
+  if(ce!==old){const c=incCard(r);
+    if(c)await S.db.doc("talentCards/"+c[0]).update({contractEndDate:ce,updatedAt:new Date().toISOString()});
+    for(const p of incHeld(r))await S.db.doc("positions/"+p.id).update({contractEnd:ce,contractEndFor:ce?p.incumbent:""});
+    if(!c){const nx={...(S.incData||{}),ce:{...(S.incData?.ce||{}),[sn]:ce}};S.incData=nx;await S.db.doc("meta/incsucc").set(nx)}
+    await logIt(`updated contract end for ${r.n}`,`${old?fmtD(old):"—"} → ${ce?fmtD(ce):"—"}`,"INC");changed=true}
+  return changed}
+document.addEventListener("input",e=>{if(e.target.matches?.("[data-incq]")){S.incQ=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("inc-q");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}}});
 function posRow(p){
   const ed=S.editing==="pos:"+p.id;
   if(ed)return `<tr data-posrow="${p.id}"><td colspan="5"><div style="display:flex;flex-direction:column;gap:10px">${incEdit(p)}<div class="edit-actions"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-savepos="${p.id}">Save</button></div></div></td></tr>`;
@@ -1189,7 +1252,7 @@ async function saveSync(id,row){
   if(!ch.length)return null;
   await S.db.doc("sync/"+id).update({...v,...stamp()});await logIt(`updated syndication for ${v.role} (${v.year})`,ch.join(" · "),"L2");S.syncYear=v.year;return true;
 }
-const LOG_AREA={L2:"SGM & L2",PGM:"PGM",PDPM:"PD / PM",TC:"Talent card",STAFF:"Staff directory",ACCESS:"Access"};
+const LOG_AREA={INC:"SGM/M16/M15",L2:"SGM & L2",PGM:"PGM",PDPM:"PD / PM",TC:"Talent card",STAFF:"Staff directory",ACCESS:"Access"};
 function vLog(){
   if(!S.log.length)return `<section><div class="section-head"><h2>Activity</h2></div><div class="empty">No edits yet. Changes to incumbents and successor lists will be listed here with who made them.</div></section>`;
   return `<section><div class="section-head"><div><div class="eyebrow">Latest 80 changes</div><h2>Activity</h2></div></div><div class="panel"><ul class="log">${S.log.map(l=>`<li><img alt="" data-av="${esc(l.by||"")}" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><div>${LOG_AREA[l.track]?`<span class="pill" style="font-size:11px;margin-right:6px">${LOG_AREA[l.track]}</span>`:""}<strong data-nm="${esc(l.by||"")}">Someone</strong> ${esc(l.text)}${l.detail?`<div class="faint" style="font-size:12.5px">${esc(l.detail)}</div>`:""}</div><span class="faint" style="font-size:12px;white-space:nowrap">${esc(fmtDT(l.at))}</span></li>`).join("")}</ul></div></section>`;
@@ -1320,6 +1383,7 @@ document.addEventListener("click",e=>{
   if(t.hasAttribute("data-syncseed")){const y=+S.syncYear;t.disabled=true;guarded(async()=>{for(const p of posList("L2")){await S.db.collection("sync").add({year:y,role:p.role,pDate:"",pTime:"",aDate:"",aStart:"",aEnd:"",venue:"Genco",status:isVacant(p)?"Position vacant":"Planned",notes:"",...stamp()})}await logIt(`added ${posList("L2").length} syndication sessions for ${y}`,"One per SGM & L2 position","L2");return true});return}
   if(t.hasAttribute("data-more")){S.sf.lim+=150;$("#staffbody").innerHTML=staffBody();return}
   if(t.dataset.filter){S.filter=t.dataset.filter;render();return}
+  if(t.dataset.incsave){const sn=t.dataset.incsave;t.disabled=true;guarded(async()=>{try{return await incSave(sn,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
   if(t.dataset.mxmore){S.mxOpen[t.dataset.mxmore]=!S.mxOpen[t.dataset.mxmore];const y=scrollY;render();scrollTo(0,y);return}
   if(t.dataset.edit){S.editing=t.dataset.edit;S.confirmDel=null;render();return}
   if(t.hasAttribute("data-cancel")){S.editing=null;S.confirmDel=null;render();return}
@@ -2181,6 +2245,7 @@ async function onAuth(u){
   sub(db.collection("staff"),s=>{S.staffChunks={};s.docs.forEach(d=>S.staffChunks[d.id]=d.data()?.rows||[]);staffLoaded();if(!S.editing)render()});
   sub(db.doc("meta/staffinfo"),s=>{S.staffInfo=s.data()||null});
   if(!secretView()){sub(db.doc("meta/reviewed"),s=>{S.reviewed=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()});
+    sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};if(S.tab==="inc"&&!S.editing)render()});
     sub(db.doc("meta/trackupdates"),s=>{S.trackUpd=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()})}
   sub(db.collection("talentCards"),s=>{S.tc.cards={};s.docs.forEach(d=>S.tc.cards[d.id]=d.data());S.tc.loaded=true;safeRender()});
   render();updateWho();
