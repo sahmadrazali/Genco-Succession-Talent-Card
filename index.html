@@ -123,6 +123,15 @@ main{padding-top:24px;display:flex;flex-direction:column;gap:28px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 
 /*mx*/
+.inc-kpis{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+@media (max-width:1200px){.inc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:640px){.inc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.inc-k.on{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft,#e3eefa)}
+.inc-sub{color:var(--accent);font-weight:600;cursor:pointer}.inc-sub:hover{text-decoration:underline}
+.inc-run-c{cursor:pointer;border-radius:8px}.inc-run-c:hover .inc-run-y,.inc-run-c.on .inc-run-y{color:var(--accent);font-weight:700;opacity:1}
+.inc-run-c.on .inc-run-b{outline:2px solid var(--accent);outline-offset:1px}
+.inc-filt{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--accent-soft,#e3eefa);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
+
 .inc-dash{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
 .inc-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 @media (max-width:1100px){.inc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -935,20 +944,26 @@ function incPool(r){const h=incHeld(r)[0];if(h)return {held:h,poolId:h.pool,pool
 
 /* ---------- SGM/M16/M15 dashboard ---------- */
 function incRing(pct,col){const R=26,C=2*Math.PI*R;return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--sunk,#e6eef7)" stroke-width="7"/><circle cx="32" cy="32" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor">${pct}%</text></svg>`}
+function incFlags(r){const L=incPool(r).pool.successors||[];const c=counts(L);const ce=incCE(r);const ced=parseDate(ce);const rd=parseDate(r.ret);
+  return {c,has:L.length>0,r0:c.R0>0,contract:/^C/i.test(r.g),ce,ced,ceSoon:!!(ced&&monthsTo(ced)<=12),rd,ret18:!!(rd&&monthsTo(rd)<=18&&monthsTo(rd)>-1),retY:rd?rd.getFullYear():null,inPlan:incHeld(r).length>0}}
+const INC_K={r0:{l:"With a ready-now (R0) successor",t:f=>f.r0},noR0:{l:"No R0 successor",t:f=>!f.r0},nosucc:{l:"No successor named",t:f=>!f.has},contract:{l:"On contract (CM)",t:f=>f.contract,sort:"ce"},
+  ceSoon:{l:"Contract ends within 12 months",t:f=>f.ceSoon,sort:"ce"},ret18:{l:"Retiring within 18 months",t:f=>f.ret18,sort:"ret"},ret18noR0:{l:"Retiring within 18 months without R0",t:f=>f.ret18&&!f.r0,sort:"ret"}};
+function incKey(){const k=S.incK||"";if(k.startsWith("y:")){const y=+k.slice(2);return {l:"Retiring in "+y,t:f=>f.retY===y,sort:"ret"}}return INC_K[k]||null}
 function incDash(all){
   const B=[["J00","SGM"],["M16","M16"],["M15","M15"]];const NOWD=new Date();
-  const info=all.map(r=>{const P=incPool(r);const L=P.pool.successors||[];const c=counts(L);const ce=incCE(r);const ced=parseDate(ce);const rd=parseDate(r.ret);
-    return {r,b:incBand(r.g),c,has:L.length>0,r0:c.R0>0,contract:/^C/i.test(r.g),ceSoon:ced&&monthsTo(ced)<=12,ret18:rd&&monthsTo(rd)<=18&&monthsTo(rd)>-1,retY:rd?rd.getFullYear():null,inPlan:incHeld(r).length>0}});
+  const info=all.map(r=>({r,b:incBand(r.g),...incFlags(r)}));
   const n=info.length||1;const withS=info.filter(x=>x.has).length,withR0=info.filter(x=>x.r0).length,con=info.filter(x=>x.contract).length,ceS=info.filter(x=>x.ceSoon).length,ret=info.filter(x=>x.ret18).length;
   const pR0=Math.round(withR0/n*100),pS=Math.round(withS/n*100);
-  const tile=(v,l,sub,cls,extra="",act="")=>`<button class="inc-k ${cls||""}" ${act}><div class="inc-k-top">${extra}<div><div class="inc-k-v num">${v}</div><div class="inc-k-l">${l}</div></div></div>${sub?`<div class="inc-k-s">${sub}</div>`:""}</button>`;
+  const tile=(v,l,sub,cls,extra="",act="")=>`<button class="inc-k ${cls||""}" ${act.replace(" class-x","")}><div class="inc-k-top">${extra}<div><div class="inc-k-v num">${v}</div><div class="inc-k-l">${l}</div></div></div>${sub?`<div class="inc-k-s">${sub}</div>`:""}</button>`;
   const split=`<div class="inc-split">${B.map(([k,l],i)=>{const v=info.filter(x=>x.b===k).length;return v?`<span class="b${i}" style="flex:${v}" title="${l}: ${v}"></span>`:""}).join("")}</div><div class="inc-split-l">${B.map(([k,l],i)=>`<span><i class="b${i}"></i>${l} ${info.filter(x=>x.b===k).length}</span>`).join("")}</div>`;
+  const on=k=>S.incK===k?" on":"";
   const kpis=`<div class="inc-kpis">
-    ${tile(info.length,"People",split,"","","data-incf=\"all\"")}
-    ${tile(withR0,"With a ready-now (R0) successor",`${pS}% have at least one successor`,pR0<50?"warn":"good",incRing(pR0,pR0<50?"var(--r1,#f2a65a)":"var(--r0,#5bb98b)"))}
-    ${tile(n-withS,"No successor named",`${info.filter(x=>!x.has&&!x.inPlan).length} not in the succession plan`,n-withS?"bad":"good")}
-    ${tile(con,"On contract (CM)",ceS?`<span class="crit-t">${ceS} contract${ceS>1?"s":""} end within 12 months</span>`:"No contract ends within 12 months",ceS?"warn":"")}
-    ${tile(ret,"Retiring within 18 months",ret?`${info.filter(x=>x.ret18&&!x.r0).length} of them without R0`:"None in the next 18 months",ret?"warn":"")}
+    ${tile(info.length,"People",split,"","",`data-inck="" class-x`)}
+    ${tile(withR0,"With a ready-now (R0) successor",`<span data-inck="noR0" class="inc-sub">${n-withR0} without R0 →</span>`,(pR0<50?"warn":"good")+on("r0"),incRing(pR0,pR0<50?"var(--r1,#f2a65a)":"var(--r0,#5bb98b)"),`data-inck="r0"`)}
+    ${tile(n-withS,"No successor named",`${pS}% have at least one successor`,(n-withS?"bad":"good")+on("nosucc"),"",`data-inck="nosucc"`)}
+    ${tile(con,"On contract (CM)","Same grade as M, appointed on contract",on("contract"),"",`data-inck="contract"`)}
+    ${tile(ceS,"Contract ends within 12 months",ceS?"Sorted by contract end date":"None in the next 12 months",(ceS?"warn":"")+on("ceSoon"),"",`data-inck="ceSoon"`)}
+    ${tile(ret,"Retiring within 18 months",ret?`<span data-inck="ret18noR0" class="inc-sub">${info.filter(x=>x.ret18&&!x.r0).length} of them without R0 →</span>`:"None in the next 18 months",(ret?"warn":"")+on("ret18"),"",`data-inck="ret18"`)}
   </div>`;
   /* bench strength by grade: R0 / successors but no R0 / none */
   const bench=B.map(([k,l])=>{const g=info.filter(x=>x.b===k);const t=g.length||1;const a=g.filter(x=>x.r0).length,b2=g.filter(x=>x.has&&!x.r0).length,c2=g.length-a-b2;
@@ -956,27 +971,33 @@ function incDash(all){
   /* retirement runway: next 5 years by grade */
   const y0=NOWD.getFullYear();const yrs=[0,1,2,3,4].map(i=>y0+i);
   const per=yrs.map(y=>B.map(([k])=>info.filter(x=>x.b===k&&x.retY===y).length));const mx=Math.max(1,...per.map(a=>a.reduce((p,q)=>p+q,0)));
-  const runway=`<div class="inc-run">${yrs.map((y,i)=>{const tot=per[i].reduce((p,q)=>p+q,0);return `<div class="inc-run-c"><span class="inc-run-n num">${tot||""}</span><div class="inc-run-b" style="height:${Math.round(tot/mx*100)}%">${per[i].map((v,j)=>v?`<span class="b${j}" style="flex:${v}" title="${B[j][1]} ${y}: ${v}"></span>`:"").join("")}</div><span class="inc-run-y">${y}</span></div>`}).join("")}</div>`;
+  const runway=`<div class="inc-run">${yrs.map((y,i)=>{const tot=per[i].reduce((p,q)=>p+q,0);return `<div class="inc-run-c${S.incK==="y:"+y?" on":""}" data-inck="y:${y}" title="Show who retires in ${y}"><span class="inc-run-n num">${tot||""}</span><div class="inc-run-b" style="height:${Math.round(tot/mx*100)}%">${per[i].map((v,j)=>v?`<span class="b${j}" style="flex:${v}" title="${B[j][1]} ${y}: ${v}"></span>`:"").join("")}</div><span class="inc-run-y">${y}</span></div>`}).join("")}</div>`;
   return `<div class="inc-dash">${kpis}
     <div class="inc-charts"><div class="panel inc-card"><div class="inc-ch">Bench strength by grade <span class="faint">· click a bar to filter</span></div>${bench}
       <div class="inc-leg"><span><i class="s0"></i>With R0</span><span><i class="s1"></i>Successors, no R0</span><span><i class="sx"></i>No successor</span></div></div>
     <div class="panel inc-card"><div class="inc-ch">Retirements in the next 5 years</div>${runway}<div class="inc-leg">${B.map(([,l],i)=>`<span><i class="b${i}"></i>${l}</span>`).join("")}</div></div></div></div>`}
+
+document.addEventListener("click",e=>{const el=e.target.closest("[data-inck]");if(!el||!el.closest("#main"))return;e.stopPropagation();const k=el.dataset.inck;
+  S.incK=k&&S.incK===k?"":k;if(!k)S.incF="all";S.editing=null;render();if(S.incK)document.getElementById("inc-list")?.scrollIntoView({behavior:"smooth",block:"start"})},true);
 function vInc(){
   if(!(S.staff||[]).length)return `<section><div class="section-head"><h2>SGM/M16/M15</h2></div><div class="empty">Upload the staffing data in Staff directory to see this list.</div></section>`;
   const q=S.incQ.trim().toLowerCase();
   const all=S.staff.filter(r=>incBand(r.g));
-  const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeld(r).map(p=>p.role)].join(" ").toLowerCase().includes(q));
+  const K=incKey();
+  const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeld(r).map(p=>p.role)].join(" ").toLowerCase().includes(q)).filter(r=>!K||K.t(incFlags(r)));
+  const srt=(a,b)=>{if(K?.sort==="ret")return String(a.ret||"9").localeCompare(String(b.ret||"9"))||a.n.localeCompare(b.n);if(K?.sort==="ce")return String(incCE(a)||"9").localeCompare(String(incCE(b)||"9"))||a.n.localeCompare(b.n);return a.n.localeCompare(b.n)};
   const can=isFull();
-  const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort((a,b)=>a.n.localeCompare(b.n));if(!L.length)return "";
+  const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort(srt);if(!L.length)return "";
     const nc=L.filter(r=>/^C/i.test(r.g)).length;const withS=L.filter(r=>(incPool(r).pool.successors||[]).length).length;
     return `<tr class="teamh gradeh"><td colspan="4"><span class="gh-l">${label}</span><span class="faint" style="font-size:12px;margin-left:10px">${L.length} ${L.length===1?"person":"people"}${nc?` · ${nc} on contract`:""} · ${withS} with successors</span></td></tr>`+L.map(r=>incRow(r,can)).join("")};
   const F=S.incF||"all";const body=(F==="all"||F==="J00"?sec("J00","SGM · J00"):"")+(F==="all"||F==="M16"?sec("M16","M16 / CM16"):"")+(F==="all"||F==="M15"?sec("M15","M15 / CM15"):"");
   const cnt=b=>rows.filter(r=>incBand(r.g)===b).length;
   const seg=`<div class="seg" role="group" aria-label="Grade filter" style="align-self:end">${[["all","All",rows.length],["J00","SGM",cnt("J00")],["M16","M16",cnt("M16")],["M15","M15",cnt("M15")]].map(([k,l,n])=>`<button data-incf="${k}" aria-pressed="${F===k}">${l} <span class="faint" style="font-size:11px">${n}</span></button>`).join("")}</div>`;
-  return `<section><div class="section-head"><div><div class="eyebrow">From staffing data${S.staffInfo?.asOf?" · "+esc(S.staffInfo.asOf):""} · CM = same grade as M, on contract</div><h2>SGM/M16/M15</h2></div>${legend}</div>
+  return `<section><div class="section-head"><div><h2>SGM/M16/M15</h2></div>${legend}</div>
   ${incDash(all)}
   <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 320px"><label for="inc-q">Search</label><input id="inc-q" type="search" data-incq value="${esc(S.incQ)}" placeholder="Name, staff no., position or department" autocomplete="off"></div>${seg}</div>
-  ${body?`<div class="mx-wrap"><table class="mx mx-inc">${mxHead("38%").replace("Position &amp; incumbent","Name")}<tbody>${body}</tbody></table></div>`:`<div class="empty">No one matches “${esc(S.incQ)}”.</div>`}</section>`}
+  ${K?`<div class="inc-filt" id="inc-list"><span>Showing <b>${esc(K.l)}</b> · ${(n=>n+(n===1?" person":" people"))(F==="all"?rows.length:rows.filter(r=>incBand(r.g)===F).length)}${F!=="all"?" in "+(F==="J00"?"SGM":F):""}${K.sort==="ret"?" · sorted by retirement date":K.sort==="ce"?" · sorted by contract end date":""}</span><button class="btn ghost" data-inck="">Clear ×</button></div>`:`<div id="inc-list"></div>`}
+  ${body?`<div class="mx-wrap"><table class="mx mx-inc">${mxHead("38%").replace("Position &amp; incumbent","Name")}<tbody>${body}</tbody></table></div>`:`<div class="empty">No one matches${S.incQ?` “${esc(S.incQ)}”`:" this filter"}.</div>`}</section>`}
 function incRow(r,can){
   const held=incHeld(r);const P=incPool(r);const key="inc:"+r.sn;const ce=incCE(r);const ret=r.ret;
   const contract=/^C/i.test(r.g);const cd=parseDate(ce);const ceSoon=cd&&monthsTo(cd)<=12;
@@ -1452,7 +1473,7 @@ document.addEventListener("click",e=>{
   if(t.hasAttribute("data-syncseed")){const y=+S.syncYear;t.disabled=true;guarded(async()=>{for(const p of posList("L2")){await S.db.collection("sync").add({year:y,role:p.role,pDate:"",pTime:"",aDate:"",aStart:"",aEnd:"",venue:"Genco",status:isVacant(p)?"Position vacant":"Planned",notes:"",...stamp()})}await logIt(`added ${posList("L2").length} syndication sessions for ${y}`,"One per SGM & L2 position","L2");return true});return}
   if(t.hasAttribute("data-more")){S.sf.lim+=150;$("#staffbody").innerHTML=staffBody();return}
   if(t.dataset.filter){S.filter=t.dataset.filter;render();return}
-  if(t.dataset.incf){S.incF=t.dataset.incf;S.editing=null;render();return}
+  if(t.dataset.incf){S.incK=S.incK&&t.closest(".inc-kpis")?S.incK:S.incK;S.incF=t.dataset.incf;S.editing=null;render();return}
   if(t.dataset.incsave){const sn=t.dataset.incsave;t.disabled=true;guarded(async()=>{try{return await incSave(sn,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
   if(t.dataset.mxmore){S.mxOpen[t.dataset.mxmore]=!S.mxOpen[t.dataset.mxmore];const y=scrollY;render();scrollTo(0,y);return}
   if(t.dataset.edit){S.editing=t.dataset.edit;S.confirmDel=null;render();return}
