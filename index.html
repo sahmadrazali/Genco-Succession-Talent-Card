@@ -801,7 +801,7 @@ function incEdit(p){
     <div class="eyebrow" style="margin-top:6px">Incumbent</div>
     <div class="fields">
       <div class="field" style="grid-column:span 2"><label for="f-incumbent-${p.id}">Name</label><input id="f-incumbent-${p.id}" data-f="incumbent" list="staffnames" autocomplete="off" value="${esc(p.incumbent)}" placeholder="Leave blank if vacant"></div>
-      ${f("grade","Incumbent grade",p.grade)}${f("age","Age",p.age,'type="number" min="18" max="70"')}${f("jik","JIK approval",p.jik,'placeholder="MM/YYYY"')}${f("retire","Retirement date",p.retire,'placeholder="e.g. 13 Oct 2027"')}
+      ${f("grade","Incumbent grade",p.grade)}${f("age","Age",p.age,'type="number" min="18" max="70"')}${f("jik","JIK approval",p.jik,'placeholder="MM/YYYY"')}${f("retire","Retirement date",p.retire,'placeholder="e.g. 13 Oct 2027"')}${f("contractEnd","Contract end date",incContract(p),'type="date"')}
     </div>
     ${S.canWrite?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${S.confirmDel===p.id?`<span class="faint" style="font-size:13px">Delete ${esc(p.role)}${p.track==="L2"?" and its successor list":""}?</span><button class="btn danger" data-posdel="${p.id}">Yes, delete</button><button class="btn" data-posdelno>Keep</button>`:`<button class="btn ghost danger" data-posdelask="${p.id}">Delete position</button>`}</div>`:""}
   </div>`;
@@ -889,7 +889,7 @@ function teamOf(p){if(!p)return "Other";if(p.team&&String(p.team).trim())return 
   for(const w of TEAM_WORDS){if(new RegExp("\\b"+w+"\\b","i").test(c))return w}const m=c.trim().split(/[\s\-–(/]+/)[0];return m||"Other"}
 function teamOrder(ps){const t=[];ps.forEach(p=>{const k=teamOf(p);if(!t.includes(k))t.push(k)});return t}
 /* contract end date comes from the incumbent's talent card */
-function incContract(p){if(!p?.incumbent||isVacant(p))return "";const st=S.staffIdx?.[skey(p.incumbent)];const cards=Object.values(S.tc?.cards||{});
+function incContract(p){if(!p?.incumbent||isVacant(p))return "";if(p.contractEnd&&skey(p.contractEndFor||p.incumbent)===skey(p.incumbent))return p.contractEnd;const st=S.staffIdx?.[skey(p.incumbent)];const cards=Object.values(S.tc?.cards||{});
   const c=(st?.sn&&cards.find(x=>String(x.staffId||"")===String(st.sn)))||cards.find(x=>skey(x.name)===skey(p.incumbent));return c?.contractEndDate||""}
 function l2Summary(ps,tr="L2"){
   if(tr!=="L2"){const to=teamOrder(ps);ps=[...ps].sort((a,b)=>to.indexOf(teamOf(a))-to.indexOf(teamOf(b)))}
@@ -1263,10 +1263,16 @@ async function savePool(poolId,root,label){
 async function savePos(pid,root){
   const p=S.positions[pid];const v=readInc(root);const ch=[];
   if(!v.role){toast("Enter a position name before saving.");throw{code:"skip"}}
-  const lab={role:"Position",full:"Full title",cat:"Category",team:"Team",pgrade:"Position grade",status:"Status",stNote:"Status note",incumbent:"Incumbent",grade:"Incumbent grade",age:"Age",jik:"JIK",retire:"Retirement"};
-  Object.keys(v).forEach(k=>{if(lab[k]&&String(p[k]??"")!==String(v[k]??""))ch.push(`${lab[k]}: ${p[k]||"—"} → ${v[k]||"—"}`)});
+  const lab={role:"Position",full:"Full title",cat:"Category",team:"Team",pgrade:"Position grade",status:"Status",stNote:"Status note",incumbent:"Incumbent",grade:"Incumbent grade",age:"Age",jik:"JIK",retire:"Retirement",contractEnd:"Contract end"};
+  const cur={...p,contractEnd:incContract(p),team:p.track!=="L2"?(p.team||teamOf(p)):p.team};
+  Object.keys(v).forEach(k=>{if(lab[k]&&String(cur[k]??"")!==String(v[k]??""))ch.push(`${lab[k]}: ${cur[k]||"—"} → ${v[k]||"—"}`)});
   if(!ch.length)return null;
   if(!v.incumbent&&v.status==="In post")v.status="Vacant";
+  /* contract end belongs to the person: kept with the incumbent's name, and copied to their talent card */
+  if(v.incumbent&&skey(v.incumbent)!==skey(p.incumbent)&&v.contractEnd===cur.contractEnd)v.contractEnd="";
+  v.contractEndFor=v.contractEnd?v.incumbent:"";
+  if(v.contractEnd&&v.incumbent){const st=S.staffIdx?.[skey(v.incumbent)];const hit=Object.entries(S.tc?.cards||{}).find(([,c])=>(st?.sn&&String(c.staffId||"")===String(st.sn))||skey(c.name)===skey(v.incumbent));
+    if(hit&&hit[1].contractEndDate!==v.contractEnd){try{await S.db.doc("talentCards/"+hit[0]).update({contractEndDate:v.contractEnd,updatedAt:new Date().toISOString()})}catch(e){console.warn("talent card not updated",e)}}}
   if(v.cat&&v.cat!==p.cat){const m=catsOf(p.track);if(m[v.cat])v.pool=m[v.cat]}
   await S.db.doc("positions/"+pid).update({...v,...stamp()});
   if(p.track==="L2"&&v.role!==p.role&&S.pools[p.pool])await S.db.doc("pools/"+p.pool).update({label:v.role});
