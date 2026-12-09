@@ -123,6 +123,12 @@ main{padding-top:24px;display:flex;flex-direction:column;gap:28px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 
 /*mx*/
+.lv-chips{display:flex;flex-wrap:wrap;gap:4px}
+.lv-chip{display:inline-block;font-size:11.5px;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.lv-inc{background:var(--r2-soft,#fdecec);color:var(--r2-ink,#c25454)!important;font-weight:600}
+.lv-suc{background:var(--r1-soft,#fdf1e3);color:var(--r1-ink,#b8722a)}
+tr.lv-done td{opacity:.6}
+
 .inc-kpis{grid-template-columns:repeat(6,minmax(0,1fr))!important}
 @media (max-width:1200px){.inc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media (max-width:640px){.inc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
@@ -1164,7 +1170,9 @@ async function previewKPI(file){
   $("#dlgc").innerHTML=`<div class="dlg-h"><div><div class="eyebrow">Update from Excel · ${esc(d.name)}</div><h2 style="font-size:19px">${esc(what)}</h2></div><button class="x" data-close aria-label="Close">×</button></div>
   <div class="dlg-b"><div class="kv num tc-stats" style="margin-bottom:12px">${d.staff?tile(d.staff.length,"Executives + M-Group in file")+tile(joiners.length,"New in directory","var(--r0)")+tile(leavers.length,"Leaving directory","var(--crit)")+tile(changed,"Grade / post / placement changed"):tile(staffHit,"Staff directory matched")}${tile(cardHit.length,"Talent cards matched")}</div>
   <div class="faint" style="font-size:12.5px;margin-bottom:8px">${d.staff?`The staff directory is replaced with this file (staffing as of ${esc(d.asOf)}). `:""}Talent cards are matched by staff ID${d.staff?`; ${cardInfo} get updated grade, post, department, join or retirement date`:""}${d.years.length?`; KPI ${esc(yrs)} from the file (blank or 0 keeps the card's current score; cards keep their latest 3 years)`:""}. Key achievements, strengths and everything else on the cards stay as they are.</div>
-  ${leavers.length?`<details style="margin-bottom:8px"><summary class="faint" style="font-size:12.5px;cursor:pointer">${leavers.length} people not in this file will leave the staff directory</summary><div class="faint" style="font-size:12.5px;margin-top:6px">${leavers.map(r=>esc(r.n)).join("; ")}</div></details>`:""}
+  ${(()=>{if(secretView())return "";const hit=leavers.map(r=>({r,l:leaverLinks({n:r.n,sn:String(r.sn)})})).filter(x=>x.l.inc.length||x.l.succ.length);
+    return hit.length?`<div class="ro-note" style="margin-bottom:8px;background:var(--r1-soft)"><strong>${hit.length} of the people leaving are still named in the succession plan:</strong> ${hit.map(x=>`${esc(x.r.n)} (${[...x.l.inc.map(p=>"incumbent "+p.role),...x.l.succ.map(z=>z.r+" "+z.pl.label)].map(esc).join(", ")})`).join("; ")}. They will be listed under Staff directory → Left staffing.</div>`:""})()}
+  ${leavers.length?`<details style="margin-bottom:8px"><summary class="faint" style="font-size:12.5px;cursor:pointer">${leavers.length} people not in this file will leave the staff directory (kept under Left staffing)</summary><div class="faint" style="font-size:12.5px;margin-top:6px">${leavers.map(r=>esc(r.n)).join("; ")}</div></details>`:""}
   ${joiners.length?`<details style="margin-bottom:8px"><summary class="faint" style="font-size:12.5px;cursor:pointer">${joiners.length} new people join the staff directory</summary><div class="faint" style="font-size:12.5px;margin-top:6px">${joiners.map(r=>esc(r.n)).join("; ")}</div></details>`:""}
   ${nameOff.length?`<div class="ro-note" style="margin-bottom:8px"><strong>Skipped — staff ID matches but the name doesn't:</strong> ${nameOff.map(esc).join("; ")}</div>`:""}
   ${noMatch.length?`<details style="margin-bottom:8px"><summary class="faint" style="font-size:12.5px;cursor:pointer">${noMatch.length} talent card(s) not in this file (left unchanged)</summary><div class="faint" style="font-size:12.5px;margin-top:6px">${noMatch.map(esc).join("; ")}</div></details>`:""}
@@ -1196,8 +1204,11 @@ async function saveKPI(){
     if(d.staff){/* keep KPI already in the portal: a staffing file without KPI columns must not wipe it */
       const oldKpi={};(S.staff||[]).forEach(r=>{if(r.kpi&&Object.keys(r.kpi).length)oldKpi[String(r.sn)]=r.kpi});
       d.staff=d.staff.map(r=>{const o=oldKpi[String(r.sn)];if(!o)return r;const k={...o,...(r.kpi||{})};return {...r,kpi:k}});
+      const newIds=new Set(d.staff.map(r=>String(r.sn)));const gone=(S.staff||[]).filter(r=>!newIds.has(String(r.sn)));
+      const lv=mergeLeavers(S.staffLeft,gone.map(r=>leaverRec(r,d.name,d.asOf)),d.staff.map(r=>r.sn));
+      ops.push(["set",db.doc("staff/leavers"),{list:lv,updatedAt:at}]);
       const per=400;const n=Math.ceil(d.staff.length/per);for(let i=0;i<n;i++)ops.push(["set",db.doc("staff/chunk-"+i),{rows:d.staff.slice(i*per,(i+1)*per)}]);
-      Object.keys(S.staffChunks).forEach(k=>{const m=k.match(/^chunk-(\d+)$/);if(!m||+m[1]>=n)ops.push(["del",db.doc("staff/"+k)])})}
+      Object.keys(S.staffChunks).forEach(k=>{const m=k.match(/^chunk-(\d+)$/);if(m&&+m[1]>=n)ops.push(["del",db.doc("staff/"+k)])})}
     else Object.entries(S.staffChunks).forEach(([k,rows])=>{let ch=false;const nr=rows.map(r=>{const f=d.by[String(r.sn)];if(!f)return r;ch=true;const kpi={...(r.kpi||{})};d.years.forEach(y=>{if(f.kpi[y])kpi[y]=f.kpi[y]});return {...r,kpi}});if(ch)ops.push(["update",db.doc("staff/"+k),{rows:nr}])});
     cardHit.forEach(([id,c,f,r])=>{const u=r?cardFromStaff(c,r):{};
       if(d.years.length){const cur={};(c.kpi||[]).forEach(x=>{if(x&&x.year)cur[String(x.year).trim()]=x});
@@ -1232,15 +1243,54 @@ async function saveStaffEdit(del){
     if(k){let rows=[...S.staffChunks[k]];const ix=rows.findIndex(r=>String(r.sn)===String(old));if(del)rows.splice(ix,1);else rows[ix]=rec;await S.db.doc("staff/"+k).set({rows})}
     else{const keys=Object.keys(S.staffChunks).sort();let last=keys[keys.length-1]||"chunk-0";let rows=[...(S.staffChunks[last]||[])];
       if(rows.length>=400){last="chunk-"+keys.length;rows=[]}rows.push(rec);await S.db.doc("staff/"+last).set({rows})}
-    $("#dlg").close();toast(del?"Removed from the staff directory":old?"Staff record saved":"Staff added");
+    if(del&&prev){try{await saveLeavers(mergeLeavers(S.staffLeft,[leaverRec(prev,"Removed by hand","")],[]))}catch(e){console.warn("leaver not recorded",e)}}
+    $("#dlg").close();toast(del?"Removed from the staff directory and added to Left staffing":old?"Staff record saved":"Staff added");
     logIt(del?`removed ${prev?.n||old} from the staff directory`:old?`edited the staff record of ${rec.n}`:`added ${rec.n} to the staff directory`,del?"":[rec.sn,rec.g,rec.pos].filter(Boolean).join(" · "),"STAFF");
   }catch(e){console.error(e);toast(e?.code==="invalid_argument"?"You don't have permission to change the staff directory.":"Couldn't save the staff record.")}
 }
+
+/* ---------- record of people who dropped out of the staffing data ---------- */
+S.sfView="staff";S.lvQ="";S.lvShow="open";
+function leaverRec(r,src,asOf){return {sn:String(r.sn||""),n:r.n||"",g:r.g||"",pos:r.pos||"",job:r.job||"",dept:r.dept||"",plc:r.plc||"",ret:r.ret||"",joined:r.joined||"",
+  leftAt:new Date().toISOString(),asOf:asOf||"",prevAsOf:S.staffInfo?.asOf||"",source:src||"",by:S.auth?.email||"",status:"open"}}
+function leaverLinks(x){if(secretView())return {inc:[],succ:[],card:null};const k=skey(x.n);
+  const inc=posList().filter(p=>p.incumbent&&!isVacant(p)&&skey(p.incumbent.replace(/\(?\b(acting|pemangku)\b\)?/ig,""))===k);
+  const succ=[];poolList().forEach(pl=>(pl.successors||[]).forEach(s=>{if(skey(s.n)===k)succ.push({pl,r:s.r})}));
+  const card=Object.entries(S.tc?.cards||{}).find(([,c])=>(x.sn&&String(c.staffId||"")===x.sn)||skey(c.name)===k)||null;
+  const own=Object.entries(S.incData?.bySn||{}).some(([,L])=>(L||[]).some(s=>skey(s.n)===k));
+  return {inc,succ,card,own}}
+function mergeLeavers(list,add,backSns){const back=new Set(backSns.map(String));const out=(list||[]).filter(x=>!back.has(String(x.sn)));
+  add.forEach(a=>{const i=out.findIndex(x=>String(x.sn)===String(a.sn)&&x.status!=="handled");if(i>=0)out[i]={...out[i],...a,status:out[i].status};else out.unshift(a)});return out}
+async function saveLeavers(list){await S.db.doc("staff/leavers").set({list,updatedAt:new Date().toISOString()});S.staffLeft=list}
+function vLeft(){
+  const all=(S.staffLeft||[]).slice().sort((a,b)=>String(b.leftAt).localeCompare(String(a.leftAt))||a.n.localeCompare(b.n));
+  const q=S.lvQ.trim().toLowerCase();const can=canEditStaff();
+  const L=all.filter(x=>(S.lvShow==="all"||(S.lvShow==="handled"?x.status==="handled":x.status!=="handled"))&&(!q||[x.n,x.sn,x.pos,x.job,x.dept].join(" ").toLowerCase().includes(q)));
+  const open=all.filter(x=>x.status!=="handled");const stillIn=open.filter(x=>{const l=leaverLinks(x);return l.inc.length||l.succ.length}).length;
+  const seg=`<div class="seg" role="group" aria-label="Show">${[["open","To check",open.length],["handled","Handled",all.length-open.length],["all","All",all.length]].map(([k,l,n])=>`<button data-lvshow="${k}" aria-pressed="${S.lvShow===k}">${l} <span class="faint" style="font-size:11px">${n}</span></button>`).join("")}</div>`;
+  const rows=L.map(x=>{const l=leaverLinks(x);const i=all.indexOf(x);
+    const plan=[...l.inc.map(p=>`<button class="linkish lv-chip lv-inc" data-goto="${p.track}" data-pos="${p.id}">Incumbent · ${esc(TRACKS[p.track].short)} ${esc(p.role)}</button>`),...l.succ.map(z=>`<span class="lv-chip lv-suc" title="${esc(TRACKS[z.pl.track].name)}">${z.r} · ${esc(TRACKS[z.pl.track].short)} ${esc(z.pl.label)}</span>`)];
+    return `<tr class="${x.status==="handled"?"lv-done":""}"><td><strong>${esc(x.n)}</strong><div class="faint mono" style="font-size:11px">${esc(x.sn)} · ${esc(x.g)}</div></td>
+      <td>${esc(x.pos)}${x.job&&x.job!==x.pos?`<div class="faint" style="font-size:12px">${esc(x.job)}</div>`:""}<div class="faint" style="font-size:12px">${esc(x.dept||x.plc)}</div></td>
+      <td class="num" style="white-space:nowrap">${x.ret?fmtD(x.ret):"—"}${x.ret&&parseDate(x.ret)<=parseDate(x.leftAt)?`<div class="faint" style="font-size:11.5px">reached retirement</div>`:""}</td>
+      <td style="white-space:nowrap">${fmtD(String(x.leftAt).slice(0,10))}<div class="faint" style="font-size:11.5px">${x.asOf?"not in staffing "+esc(x.asOf):esc(x.source||"")}</div></td>
+      <td>${secretView()?"":(plan.length?`<div class="lv-chips">${plan.join("")}</div>`:`<span class="faint" style="font-size:12px">Not in the plan</span>`)}${l.card?`<div style="margin-top:4px"><button class="linkish" style="font-size:12px" data-tcprof="${esc(l.card[0])}">Talent card →</button></div>`:""}</td>
+      <td>${x.status==="handled"?`<span class="flag" style="background:var(--r0-soft);color:var(--r0-ink,var(--r0))">Handled</span>`:`<span class="flag warn">To check</span>`}${x.note?`<div class="faint" style="font-size:11.5px;margin-top:3px">${esc(x.note)}</div>`:""}</td>
+      <td class="act">${can?`<button class="btn ghost" data-lvtoggle="${i}">${x.status==="handled"?"Reopen":"Mark handled"}</button><button class="btn ghost danger" data-lvdel="${i}" title="Delete this record">×</button>`:""}</td></tr>`}).join("");
+  return `<div class="kv num tc-stats" style="margin-bottom:12px"><div><div class="v">${all.length}</div><div class="l">Recorded leavers</div></div><div><div class="v" style="color:var(--r1)">${open.length}</div><div class="l">To check</div></div><div><div class="v" style="color:var(--crit)">${secretView()?"—":stillIn}</div><div class="l">Still named in the succession plan</div></div><div><div class="v" style="color:var(--r0)">${all.length-open.length}</div><div class="l">Handled</div></div></div>
+  <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 260px"><label for="lv-q">Search</label><input id="lv-q" type="search" data-lvq value="${esc(S.lvQ)}" placeholder="Name, staff no., position or department" autocomplete="off"></div><div style="align-self:end">${seg}</div></div>
+  ${all.length?`<div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Last position</th><th>Retirement</th><th>Left staffing</th><th>Still in succession plan</th><th>Status</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="7" class="faint" style="text-align:center;padding:20px">Nothing here.</td></tr>`}</tbody></table></div>`
+   :`<div class="empty">No one yet. When a new staffing file is uploaded, everyone who is no longer in it is recorded here, with any place they still hold in the succession plan.</div>`}
+  <div class="faint" style="font-size:12px;margin-top:8px">The portal never deletes them from talent cards or the succession plan. Update the incumbent or remove the successor in the SGM, PGM or PD/PM tab, then mark the record handled. If someone appears in a later staffing file again, their record is removed automatically.</div>`}
+document.addEventListener("input",e=>{if(e.target.matches?.("[data-lvq]")){S.lvQ=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("lv-q");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}}});
 function vStaff(){
+  const nLeft=(S.staffLeft||[]).filter(x=>x.status!=="handled").length;
+  const sw=`<div class="seg" role="tablist" aria-label="Staff view" style="margin-bottom:12px"><button data-sfview="staff" aria-pressed="${S.sfView!=="left"}">Staff directory <span class="faint" style="font-size:11px">${(S.staff||[]).length}</span></button><button data-sfview="left" aria-pressed="${S.sfView==="left"}">Left staffing ${nLeft?`<span class="flag warn" style="font-size:9.5px;padding:0 6px">${nLeft}</span>`:`<span class="faint" style="font-size:11px">${(S.staffLeft||[]).length}</span>`}</button></div>`;
+  if(S.sfView==="left")return `<section><div class="section-head"><div><div class="eyebrow">Record of people no longer in the staffing data</div><h2>Left staffing</h2></div></div>${sw}${vLeft()}</section>`;
   if(!S.staff.length)return `<section><div class="section-head"><h2>Staff directory</h2></div><div class="empty">The executive staffing list appears here once it is loaded.</div></section>`;
   const depts=[...new Set(S.staff.map(r=>r.dept))].sort();
   const grades=[...new Set(S.staff.map(r=>gradeBand(r.g)))].sort((a,b)=>(GORDER.indexOf(a)+100)%100-(GORDER.indexOf(b)+100)%100);
-  return `<section><div class="section-head"><div><div class="eyebrow">Executives and M-Group · staffing data ${esc(S.staffInfo?.asOf||"August 2026")}</div><h2>Staff directory</h2><div class="faint" style="font-size:12.5px">Executives and M-Group only. Names here are suggested when you replace an incumbent or add a successor.</div></div>${canEditStaff()?`<div class="toolbar"><button class="btn" data-kpiimp>Update from Excel (staffing + KPI)</button><button class="btn" data-syncstaff title="Update every talent card and successor grade from the staffing data">Sync talent cards &amp; successors</button><input type="file" id="kpi-file" accept=".xlsx,.xls,.csv" hidden><button class="btn primary" data-sfadd>+ Add staff</button></div>`:""}</div>
+  return `<section><div class="section-head"><div><div class="eyebrow">Executives and M-Group · staffing data ${esc(S.staffInfo?.asOf||"August 2026")}</div><h2>Staff directory</h2>${sw}<div class="faint" style="font-size:12.5px">Executives and M-Group only. Names here are suggested when you replace an incumbent or add a successor.</div></div>${canEditStaff()?`<div class="toolbar"><button class="btn" data-kpiimp>Update from Excel (staffing + KPI)</button><button class="btn" data-syncstaff title="Update every talent card and successor grade from the staffing data">Sync talent cards &amp; successors</button><input type="file" id="kpi-file" accept=".xlsx,.xls,.csv" hidden><button class="btn primary" data-sfadd>+ Add staff</button></div>`:""}</div>
   <div class="toolbar" style="margin-bottom:12px">
     <div class="field" style="flex:1 1 240px"><label for="sf-q">Search</label><input id="sf-q" type="search" data-sf="q" value="${esc(S.sf.q)}" placeholder="Name, position, staff no. or placement"></div>
     <div class="field" style="flex:1 1 220px"><label for="sf-d">Department</label><select id="sf-d" data-sf="dept"><option value="">All departments</option>${depts.map(d=>`<option ${S.sf.dept===d?"selected":""}>${esc(d)}</option>`).join("")}</select></div>
@@ -1478,6 +1528,13 @@ document.addEventListener("click",e=>{
   if(t.hasAttribute("data-syncseed")){const y=+S.syncYear;t.disabled=true;guarded(async()=>{for(const p of posList("L2")){await S.db.collection("sync").add({year:y,role:p.role,pDate:"",pTime:"",aDate:"",aStart:"",aEnd:"",venue:"Genco",status:isVacant(p)?"Position vacant":"Planned",notes:"",...stamp()})}await logIt(`added ${posList("L2").length} syndication sessions for ${y}`,"One per SGM & L2 position","L2");return true});return}
   if(t.hasAttribute("data-more")){S.sf.lim+=150;$("#staffbody").innerHTML=staffBody();return}
   if(t.dataset.filter){S.filter=t.dataset.filter;render();return}
+  if(t.dataset.sfview){S.sfView=t.dataset.sfview;render();return}
+  if(t.dataset.lvshow){S.lvShow=t.dataset.lvshow;render();return}
+  if(t.dataset.lvtoggle!=null&&canEditStaff()){const i=+t.dataset.lvtoggle;const all=(S.staffLeft||[]).slice().sort((a,b)=>String(b.leftAt).localeCompare(String(a.leftAt))||a.n.localeCompare(b.n));const x=all[i];if(!x)return;
+    const list=(S.staffLeft||[]).map(y=>y===x?{...y,status:y.status==="handled"?"open":"handled",handledAt:new Date().toISOString(),handledBy:S.auth.email||""}:y);
+    saveLeavers(list).then(()=>{render();logIt(`${x.status==="handled"?"reopened":"marked handled"} the leaver record for ${x.n}`,"","STAFF")}).catch(e=>{console.error(e);toast("Couldn't save.")});return}
+  if(t.dataset.lvdel!=null&&canEditStaff()){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="Delete?";return}const i=+t.dataset.lvdel;const all=(S.staffLeft||[]).slice().sort((a,b)=>String(b.leftAt).localeCompare(String(a.leftAt))||a.n.localeCompare(b.n));const x=all[i];if(!x)return;
+    saveLeavers((S.staffLeft||[]).filter(y=>y!==x)).then(()=>{render();toast("Record deleted");logIt(`deleted the leaver record for ${x.n}`,"","STAFF")}).catch(e=>{console.error(e);toast("Couldn't delete.")});return}
   if(t.dataset.incf){S.incK=S.incK&&t.closest(".inc-kpis")?S.incK:S.incK;S.incF=t.dataset.incf;S.editing=null;render();return}
   if(t.dataset.incsave){const sn=t.dataset.incsave;t.disabled=true;guarded(async()=>{try{return await incSave(sn,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
   if(t.dataset.mxmore){S.mxOpen[t.dataset.mxmore]=!S.mxOpen[t.dataset.mxmore];const y=scrollY;render();scrollTo(0,y);return}
@@ -2338,7 +2395,7 @@ async function onAuth(u){
     if(role==="owner"){S.reqs={};sub(db.collection("requests"),s=>{S.reqs={};s.docs.forEach(d=>S.reqs[d.id]=d.data());if(!S.editing)render()});
     sub(db.collection("roles"),s=>{S.tc.admins={};s.docs.forEach(d=>{const v=d.data();S.tc.admins[(v.email||d.id).toLowerCase()]=v});S.tc.adminsLoaded=true;safeRender()});}else{S.tc.admins={};S.tc.adminsLoaded=true}
   }else{S.loaded.p=S.loaded.q=true;S.tc.admins={[em]:{email:em}};S.tc.adminsLoaded=true}
-  sub(db.collection("staff"),s=>{S.staffChunks={};s.docs.forEach(d=>S.staffChunks[d.id]=d.data()?.rows||[]);staffLoaded();if(!S.editing)render()});
+  sub(db.collection("staff"),s=>{S.staffChunks={};S.staffLeft=[];s.docs.forEach(d=>{if(d.id==="leavers"){S.staffLeft=d.data()?.list||[];return}S.staffChunks[d.id]=d.data()?.rows||[]});staffLoaded();if(!S.editing)render()});
   sub(db.doc("meta/staffinfo"),s=>{S.staffInfo=s.data()||null});
   if(!secretView()){sub(db.doc("meta/reviewed"),s=>{S.reviewed=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()});
     sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};if(S.tab==="inc"&&!S.editing)render()});
