@@ -937,7 +937,11 @@ function mxCat(tr,cat,ps,cps,poolId,pool){
 /* CM and M are the same grade; the C marks a contract appointment */
 function incBand(g){const x=String(g||"").toUpperCase().trim();if(/^C?J00/.test(x))return "J00";const m=x.match(/^C?M(16|15)\b/);return m?"M"+m[1]:null}
 S.incQ="";S.incF="all";S.incData={bySn:{},ce:{}};
-function incHeld(r){const k=skey(r.n);return posList().filter(p=>p.incumbent&&!isVacant(p)&&skey(p.incumbent)===k)}
+/* someone only acting in a post does not own that post's successor bench */
+function posActing(p){return /acting|pemangku|\bpgs\b/i.test([p.status,p.stNote,p.incumbent].join(" "))}
+function incHeldAll(r){const k=skey(r.n);return posList().filter(p=>p.incumbent&&!isVacant(p)&&skey(p.incumbent.replace(/\(?\b(acting|pemangku)\b\)?/ig,""))===k)}
+function incHeld(r){return incHeldAll(r).filter(p=>!posActing(p))}
+function incActing(r){return incHeldAll(r).filter(posActing)}
 function incCard(r){const cards=S.tc?.cards||{};if(r.sn&&cards[r.sn])return [r.sn,cards[r.sn]];return Object.entries(cards).find(([,c])=>(r.sn&&String(c.staffId||"")===String(r.sn))||skey(c.name)===skey(r.n))||null}
 function incCE(r){const h=incHeld(r)[0];if(h){const v=incContract(h);if(v)return v}const c=incCard(r);return c?.[1]?.contractEndDate||S.incData?.ce?.[r.sn]||""}
 function incPool(r){const h=incHeld(r)[0];if(h)return {held:h,poolId:h.pool,pool:S.pools[h.pool]||{successors:[]}};return {held:null,poolId:null,pool:{successors:S.incData?.bySn?.[r.sn]||[]}}}
@@ -984,7 +988,7 @@ function vInc(){
   const q=S.incQ.trim().toLowerCase();
   const all=S.staff.filter(r=>incBand(r.g));
   const K=incKey();
-  const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeld(r).map(p=>p.role)].join(" ").toLowerCase().includes(q)).filter(r=>!K||K.t(incFlags(r)));
+  const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeldAll(r).map(p=>p.role)].join(" ").toLowerCase().includes(q)).filter(r=>!K||K.t(incFlags(r)));
   const srt=(a,b)=>{if(K?.sort==="ret")return String(a.ret||"9").localeCompare(String(b.ret||"9"))||a.n.localeCompare(b.n);if(K?.sort==="ce")return String(incCE(a)||"9").localeCompare(String(incCE(b)||"9"))||a.n.localeCompare(b.n);return a.n.localeCompare(b.n)};
   const can=isFull();
   const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort(srt);if(!L.length)return "";
@@ -999,17 +1003,18 @@ function vInc(){
   ${K?`<div class="inc-filt" id="inc-list"><span>Showing <b>${esc(K.l)}</b> · ${(n=>n+(n===1?" person":" people"))(F==="all"?rows.length:rows.filter(r=>incBand(r.g)===F).length)}${F!=="all"?" in "+(F==="J00"?"SGM":F):""}${K.sort==="ret"?" · sorted by retirement date":K.sort==="ce"?" · sorted by contract end date":""}</span><button class="btn ghost" data-inck="">Clear ×</button></div>`:`<div id="inc-list"></div>`}
   ${body?`<div class="mx-wrap"><table class="mx mx-inc">${mxHead("38%").replace("Position &amp; incumbent","Name")}<tbody>${body}</tbody></table></div>`:`<div class="empty">No one matches${S.incQ?` “${esc(S.incQ)}”`:" this filter"}.</div>`}</section>`}
 function incRow(r,can){
-  const held=incHeld(r);const P=incPool(r);const key="inc:"+r.sn;const ce=incCE(r);const ret=r.ret;
+  const held=incHeld(r);const acting=incActing(r);const P=incPool(r);const key="inc:"+r.sn;const ce=incCE(r);const ret=r.ret;
   const contract=/^C/i.test(r.g);const cd=parseDate(ce);const ceSoon=cd&&monthsTo(cd)<=12;
   const edBtn=can&&S.editing!==key?`<button class="btn ghost inc-ed" data-edit="${esc(key)}" title="Edit successors and contract end">Edit</button>`:"";
   const info=`<div class="incb">${mxAvatar(r.n)}<div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="min-width:0"><button class="linkish" style="font-weight:600;text-align:left" data-person="${esc(r.n)}">${esc(r.n)}</button> <span class="mono faint" style="font-size:11px;white-space:nowrap">${esc(r.g)}</span>${contract?` <span class="flag warn" style="font-size:9px;padding:0 6px">Contract</span>`:""}</span>${edBtn}</div>
     <div class="incm">${esc(r.pos||"")}${r.job&&r.job!==r.pos?" · "+esc(r.job):""}${staffAge(r)!=null?" · "+staffAge(r)+" yrs":""}${ret?" · retires "+esc(fmtD(ret)):""}</div>
     ${ce?`<div class="incm">${ceSoon?`<span class="status warn">Contract ends ${fmtD(ce)}</span>`:`Contract ends ${fmtD(ce)}`}</div>`:""}
-    ${held.length?`<div class="incm" style="margin-top:3px">${held.map(p=>`<button class="linkish" style="font-size:12px" data-goto="${p.track}" data-pos="${p.id}">${esc(TRACKS[p.track].short)} · ${esc(p.role)}</button>`).join(" · ")}</div>`:""}</div></div>`;
+    ${held.length?`<div class="incm" style="margin-top:3px">${held.map(p=>`<button class="linkish" style="font-size:12px" data-goto="${p.track}" data-pos="${p.id}">${esc(TRACKS[p.track].short)} · ${esc(p.role)}</button>`).join(" · ")}</div>`:""}
+    ${acting.length?`<div class="incm" style="margin-top:3px"><span class="flag warn" style="font-size:9px;padding:0 6px">Acting</span> ${acting.map(p=>`<button class="linkish" style="font-size:12px" data-goto="${p.track}" data-pos="${p.id}" title="Successors of this post stay with the post, not with the acting person">${esc(TRACKS[p.track].short)} · ${esc(p.role)}</button>`).join(" · ")}</div>`:""}</div></div>`;
   if(S.editing===key){
     return `<tr id="inc-${esc(r.sn)}"><td colspan="4"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px" class="inc-edit">
       <div>${info}<div class="field" style="margin-top:10px"><label for="inc-ce">Contract end date</label><input id="inc-ce" type="date" value="${esc(ce)}"></div>
-      <div class="faint" style="font-size:12px;margin-top:6px">${held.length?`Successors here are the bench of <b>${esc(TRACKS[held[0].track].short+" · "+held[0].role)}</b>; changes show in that tab too.`:"This person has no position in the succession plan, so the successors are kept on this page."}</div>
+      <div class="faint" style="font-size:12px;margin-top:6px">${held.length?`Successors here are the bench of <b>${esc(TRACKS[held[0].track].short+" · "+held[0].role)}</b>; changes show in that tab too.`:acting.length?`Acting in <b>${esc(acting.map(p=>TRACKS[p.track].short+" · "+p.role).join(", "))}</b>. That post's successors stay in its own tab; the successors here are for this person's own post and are kept on this page.`:"This person has no position in the succession plan, so the successors are kept on this page."}</div>
       ${canEditStaff()?`<button class="btn ghost" style="margin-top:8px" data-sfedit="${esc(r.sn)}">Edit staff record</button>`:""}</div>
       <div class="bench" data-incbench>${benchEdit(P.pool,P.poolId||key)}</div></div>
       <div class="edit-actions" style="margin-top:10px"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-incsave="${esc(r.sn)}">Save</button></div></td></tr>`}
