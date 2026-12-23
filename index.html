@@ -634,7 +634,7 @@ function isEditor(){return S.auth.role==="editor"}
 function isFull(){return isOwnerSession()||isEditor()}
 function secretView(){return !(isFull()||isViewer())}
 const OPEN_TABS=[["talentcard","Talent Card"],["staff","Staff directory"]];
-const TABS=[["overview","Overview"],["L2","SGM & L2 Leadership"],["PGM","PGM / Subsidiary"],["PDPM","PD / PM"],["inc","SGM/M16/M15"],["talent","Talent pool"],["talentcard","Talent Card"],["staff","Staff directory"],["sync","L2 Syndication"],["log","Activity"]];
+const TABS=[["overview","Overview"],["L2","SGM & L2 Leadership"],["PGM","PGM / Subsidiary"],["PDPM","PD / PM"],["inc","SGM/M16/M15"],["rem","REMACO"],["talent","Talent pool"],["talentcard","Talent Card"],["staff","Staff directory"],["sync","L2 Syndication"],["log","Activity"]];
 const S={syncs:{},syncYear:null,confirmDel:null,staff:[],staffIdx:{},staffInfo:null,staffChunks:{},sf:{q:"",dept:"",g:"",lim:150},tab:"overview",positions:{},pools:{},people:{},sync:[],log:[],db:null,user:null,uid:null,canWrite:true,editing:null,filter:"all",loaded:{p:false,q:false}};
 try{const t=localStorage.getItem("gsp.tab");if(t&&TABS.some(x=>x[0]===t))S.tab=t}catch(e){}
 
@@ -700,10 +700,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-setp],[dat
   if(b.hasAttribute("data-setreset")){S.prefs={...PREF_DEF};savePrefs();applyPrefs();render();openSettings();return}
   setPref(b.dataset.setp,b.dataset.v)});
 document.addEventListener("change",e=>{if(e.target.matches("[data-setstart]")){S.prefs.start=e.target.value;savePrefs()}});
-const TAB_ICONS={"overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "L2": "<circle cx=\"12\" cy=\"5\" r=\"2.5\"/><circle cx=\"5\" cy=\"19\" r=\"2.5\"/><circle cx=\"19\" cy=\"19\" r=\"2.5\"/><path d=\"M12 7.5v4M12 11.5H5v5M12 11.5h7v5\"/>", "PGM": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6\"/>", "PDPM": "<path d=\"M3 20h18M6 20V10l4-3v13M14 20V4l4 3v13\"/>", "inc": "<path d=\"M4 6h16M4 12h10M4 18h7\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>", "talent": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20a6.5 6.5 0 0 1 13 0\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M15.5 14.2A5 5 0 0 1 21.5 19\"/>", "talentcard": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><circle cx=\"9\" cy=\"11\" r=\"2.5\"/><path d=\"M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3\"/>", "staff": "<path d=\"M4 6h16M4 12h16M4 18h10\"/>", "sync": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "ai": "<path d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/><path d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/>", "log": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>"};
+const TAB_ICONS={"rem": "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "L2": "<circle cx=\"12\" cy=\"5\" r=\"2.5\"/><circle cx=\"5\" cy=\"19\" r=\"2.5\"/><circle cx=\"19\" cy=\"19\" r=\"2.5\"/><path d=\"M12 7.5v4M12 11.5H5v5M12 11.5h7v5\"/>", "PGM": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6\"/>", "PDPM": "<path d=\"M3 20h18M6 20V10l4-3v13M14 20V4l4 3v13\"/>", "inc": "<path d=\"M4 6h16M4 12h10M4 18h7\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>", "talent": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20a6.5 6.5 0 0 1 13 0\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M15.5 14.2A5 5 0 0 1 21.5 19\"/>", "talentcard": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><circle cx=\"9\" cy=\"11\" r=\"2.5\"/><path d=\"M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3\"/>", "staff": "<path d=\"M4 6h16M4 12h16M4 18h10\"/>", "sync": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "ai": "<path d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/><path d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/>", "log": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>"};
 function tabIcon(k){const p=TAB_ICONS[k];return p?`<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`:""}
 function renderTabs(){
-  const n={L2:posList("L2").length,PGM:posList("PGM").length,PDPM:posList("PDPM").length,inc:(S.staff||[]).filter(r=>incBand(r.g)).length||null};
+  const n={L2:posList("L2").length,PGM:posList("PGM").length,PDPM:posList("PDPM").length,inc:(S.staff||[]).filter(r=>incBand(r.g)&&!isRem(r)).length||null,rem:(S.staff||[]).filter(r=>incBand(r.g)&&isRem(r)).length||null};
   const restricted=tcRestricted();document.querySelector(".search").hidden=restricted;
   const tabs=(!S.auth.role||S.auth.role==="pending")?[]:restricted?[["talentcard","My Talent Card"]]:secretView()?OPEN_TABS:isOwnerSession()?[...TABS,["ai","AI Analyst"]]:TABS;
   if(!S.auth.role)document.querySelector(".search").hidden=true;
@@ -723,7 +723,7 @@ function render(){
   if(!S.loaded.p||!S.loaded.q){m.innerHTML=`<div class="empty">Loading succession data…</div>`+syncNotice();return}
   if(!Object.keys(S.positions).length&&isOwnerSession()){m.innerHTML=importPage()+syncNotice();return}
   if(!Object.keys(S.positions).length){m.innerHTML=`<div class="empty"><h2 style="font-size:17px;margin-bottom:6px">No positions yet</h2>Succession data appears here once it is loaded into the portal.</div>`+syncNotice();return}
-  const f={overview:vOverview,L2:()=>vTrack("L2"),PGM:()=>vTrack("PGM"),PDPM:()=>vTrack("PDPM"),inc:vInc,talent:vTalent,staff:vStaff,sync:vSync,log:vLog,ai:vAI}[S.tab]||vOverview;
+  const f={overview:vOverview,L2:()=>vTrack("L2"),PGM:()=>vTrack("PGM"),PDPM:()=>vTrack("PDPM"),inc:vInc,rem:vInc,talent:vTalent,staff:vStaff,sync:vSync,log:vLog,ai:vAI}[S.tab]||vOverview;
   m.innerHTML=rq+revBar(S.tab)+f()+syncNotice();
   if(S.tab==="overview")ovAfter();
   if(S.tab==="log")paintLogNames();
@@ -941,6 +941,9 @@ function mxCat(tr,cat,ps,cps,poolId,pool){
 
 /* ---------- SGM / M16 / M15 incumbents (from staffing) ---------- */
 /* CM and M are the same grade; the C marks a contract appointment */
+/* REMACO = TNB Repair & Maintenance Sdn. Bhd. — by department, unit, location or job (from staffing) */
+function isRem(r){return /remaco|repair\s*&\s*maintenance\s+sdn/i.test([r.dept,r.ou,r.plc,r.job].join(" "))}
+function incScope(){return S.tab==="rem"?"rem":"gen"}
 function incBand(g){const x=String(g||"").toUpperCase().trim();if(/^C?J00/.test(x))return "J00";const m=x.match(/^C?M(16|15)\b/);return m?"M"+m[1]:null}
 S.incQ="";S.incF="all";S.incData={bySn:{},ce:{}};
 /* someone only acting in a post does not own that post's successor bench */
@@ -990,9 +993,10 @@ function incDash(all){
 document.addEventListener("click",e=>{const el=e.target.closest("[data-inck]");if(!el||!el.closest("#main"))return;e.stopPropagation();const k=el.dataset.inck;
   S.incK=k&&S.incK===k?"":k;if(!k)S.incF="all";S.editing=null;render();if(S.incK)document.getElementById("inc-list")?.scrollIntoView({behavior:"smooth",block:"start"})},true);
 function vInc(){
-  if(!(S.staff||[]).length)return `<section><div class="section-head"><h2>SGM/M16/M15</h2></div><div class="empty">Upload the staffing data in Staff directory to see this list.</div></section>`;
+  const REM=incScope()==="rem";const TTL=REM?"REMACO · SGM/M16/M15":"SGM/M16/M15";
+  if(!(S.staff||[]).length)return `<section><div class="section-head"><h2>${TTL}</h2></div><div class="empty">Upload the staffing data in Staff directory to see this list.</div></section>`;
   const q=S.incQ.trim().toLowerCase();
-  const all=S.staff.filter(r=>incBand(r.g));
+  const all=S.staff.filter(r=>incBand(r.g)&&isRem(r)===REM);
   const K=incKey();
   const rows=all.filter(r=>!q||[r.n,r.sn,r.pos,r.job,r.dept,r.plc,...incHeldAll(r).map(p=>p.role)].join(" ").toLowerCase().includes(q)).filter(r=>!K||K.t(incFlags(r)));
   const srt=(a,b)=>{if(K?.sort==="ret")return String(a.ret||"9").localeCompare(String(b.ret||"9"))||a.n.localeCompare(b.n);if(K?.sort==="ce")return String(incCE(a)||"9").localeCompare(String(incCE(b)||"9"))||a.n.localeCompare(b.n);return a.n.localeCompare(b.n)};
@@ -1003,7 +1007,7 @@ function vInc(){
   const F=S.incF||"all";const body=(F==="all"||F==="J00"?sec("J00","SGM · J00"):"")+(F==="all"||F==="M16"?sec("M16","M16 / CM16"):"")+(F==="all"||F==="M15"?sec("M15","M15 / CM15"):"");
   const cnt=b=>rows.filter(r=>incBand(r.g)===b).length;
   const seg=`<div class="seg" role="group" aria-label="Grade filter" style="align-self:end">${[["all","All",rows.length],["J00","SGM",cnt("J00")],["M16","M16",cnt("M16")],["M15","M15",cnt("M15")]].map(([k,l,n])=>`<button data-incf="${k}" aria-pressed="${F===k}">${l} <span class="faint" style="font-size:11px">${n}</span></button>`).join("")}</div>`;
-  return `<section><div class="section-head"><div><h2>SGM/M16/M15</h2></div>${legend}</div>
+  return `<section><div class="section-head"><div><h2>${TTL}</h2>${REM?`<p class="faint" style="margin:4px 0 0;font-size:12.5px">TNB Repair &amp; Maintenance Sdn. Bhd. (REMACO) only · the rest of Genco is in the SGM/M16/M15 tab.</p>`:`<p class="faint" style="margin:4px 0 0;font-size:12.5px">Genco, without REMACO · REMACO has its own tab.</p>`}</div>${legend}</div>
   ${incDash(all)}
   <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 320px"><label for="inc-q">Search</label><input id="inc-q" type="search" data-incq value="${esc(S.incQ)}" placeholder="Name, staff no., position or department" autocomplete="off"></div>${seg}</div>
   ${K?`<div class="inc-filt" id="inc-list"><span>Showing <b>${esc(K.l)}</b> · ${(n=>n+(n===1?" person":" people"))(F==="all"?rows.length:rows.filter(r=>incBand(r.g)===F).length)}${F!=="all"?" in "+(F==="J00"?"SGM":F):""}${K.sort==="ret"?" · sorted by retirement date":K.sort==="ce"?" · sorted by contract end date":""}</span><button class="btn ghost" data-inck="">Clear ×</button></div>`:`<div id="inc-list"></div>`}
@@ -1512,7 +1516,7 @@ async function guarded(fn){
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const t=e.target.closest("button,[data-tab]");if(!t)return;
-  if(t.dataset.tab){S.tab=t.dataset.tab;if(S.tc)S.tc.ret=null;S.editing=null;S.filter="all";try{localStorage.setItem("gsp.tab",S.tab)}catch(e){};render();window.scrollTo({top:0});return}
+  if(t.dataset.tab){if(t.dataset.tab!==S.tab){S.incK="";S.incF="all";S.incQ=""}S.tab=t.dataset.tab;if(S.tc)S.tc.ret=null;S.editing=null;S.filter="all";try{localStorage.setItem("gsp.tab",S.tab)}catch(e){};render();window.scrollTo({top:0});return}
   if(t.dataset.goto){$("#dlg").open&&$("#dlg").close();S.tab=t.dataset.goto;S.filter="all";render();const el=document.getElementById("pos-"+t.dataset.pos);if(el){el.scrollIntoView({block:"center"});el.style.outline="2px solid var(--accent)";setTimeout(()=>el.style.outline="",1800)}return}
   if(t.dataset.person){openPerson(t.dataset.person);$("#qres").hidden=true;return}
   if(t.hasAttribute("data-close")){$("#dlg").close();return}
@@ -2398,7 +2402,7 @@ async function onAuth(u){
   sub(db.collection("staff"),s=>{S.staffChunks={};S.staffLeft=[];s.docs.forEach(d=>{if(d.id==="leavers"){S.staffLeft=d.data()?.list||[];return}S.staffChunks[d.id]=d.data()?.rows||[]});staffLoaded();if(!S.editing)render()});
   sub(db.doc("meta/staffinfo"),s=>{S.staffInfo=s.data()||null});
   if(!secretView()){sub(db.doc("meta/reviewed"),s=>{S.reviewed=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()});
-    sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};if(S.tab==="inc"&&!S.editing)render()});
+    sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};if((S.tab==="inc"||S.tab==="rem")&&!S.editing)render()});
     sub(db.doc("meta/trackupdates"),s=>{S.trackUpd=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()})}
   sub(db.collection("talentCards"),s=>{S.tc.cards={};s.docs.forEach(d=>S.tc.cards[d.id]=d.data());S.tc.loaded=true;safeRender()});
   render();updateWho();
