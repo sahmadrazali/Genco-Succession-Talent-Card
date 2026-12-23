@@ -595,9 +595,12 @@ body{zoom:var(--zoom,1)}
 .set-sw i{position:absolute;left:6px;top:6px;bottom:6px;width:22%;border-radius:5px}.set-sw b{position:absolute;left:32%;right:6px;height:18px;border-radius:5px;top:8px}.set-sw b+b{top:32px}
 .who .who-set{margin-left:0}
 nav.tabs .ti{width:16px;height:16px;flex:none;vertical-align:-3px;margin-right:6px}
-nav.tabs .tlogo{display:inline-flex;align-items:center;justify-content:center;width:120px;height:32px;flex:none;background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(11,31,77,.08);line-height:0}
-nav.tabs .tlogo img{max-height:24px;max-width:104px;width:auto;height:auto;display:block}
-nav.tabs button.tab-logo{padding-top:7px;padding-bottom:7px}
+nav.tabs .tlogo{display:inline-flex;align-items:center;height:22px;line-height:0;flex:none}
+nav.tabs .tlogo img{display:block;width:auto;height:17px;max-width:150px}
+nav.tabs .tlogo.l-inc img{height:21px}
+nav.tabs button.tab-logo .tlogo img{transition:filter .15s}
+nav.tabs button.tab-logo[aria-selected="true"] .tlogo img,:root[data-skin="classic"] nav.tabs .tlogo img,:root[data-skin="dark"] nav.tabs .tlogo img{filter:brightness(0) invert(1)}
+:root[data-skin="dark"] nav.tabs button.tab-logo[aria-selected="true"] .tlogo img{filter:brightness(0)}
 :root:not([data-skin="classic"]) nav.tabs .ti{width:18px;height:18px;margin-right:0}
 :root[data-skin="dark"] nav.tabs button[aria-selected="true"],:root[data-skin="dark"] .ov-seg-ctl button[aria-selected="true"],:root[data-skin="dark"] .ov-chip.on,:root[data-skin="dark"] .btn.primary{color:#0b1424!important}
 :root[data-skin="dark"] nav.tabs button[aria-selected="true"] .ct,:root[data-skin="dark"] .ov-chip.on span{color:#0b1424!important;opacity:.7}
@@ -712,7 +715,7 @@ function renderTabs(){
   const tabs=(!S.auth.role||S.auth.role==="pending")?[]:restricted?[["talentcard","My Talent Card"]]:secretView()?OPEN_TABS:isOwnerSession()?[...TABS,["ai","AI Analyst"]]:TABS;
   if(!S.auth.role)document.querySelector(".search").hidden=true;
   if(S.auth.role&&S.auth.role!=="pending"&&!restricted&&secretView()&&!OPEN_TABS.some(t=>t[0]===S.tab))S.tab="talentcard";
-  $("#tabs").innerHTML=tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${S.tab===k}"${TAB_LOGOS[k]?` class="tab-logo" title="${esc(TAB_LOGOS[k][1])} · SGM/M16/M15" aria-label="${esc(TAB_LOGOS[k][1])} SGM/M16/M15"`:""}>${TAB_LOGOS[k]?`<span class="tlogo"><img src="${TAB_LOGOS[k][0]}" alt="${esc(TAB_LOGOS[k][1])}"></span>`:tabIcon(k)+esc(l)}${n[k]!=null?`<span class="ct">${n[k]}</span>`:""}</button>`).join("");
+  $("#tabs").innerHTML=tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${S.tab===k}"${TAB_LOGOS[k]?` class="tab-logo" title="${esc(TAB_LOGOS[k][1])} · SGM/M16/M15" aria-label="${esc(TAB_LOGOS[k][1])} SGM/M16/M15"`:""}>${TAB_LOGOS[k]?`<span class="tlogo l-${k}"><img src="${TAB_LOGOS[k][0]}" alt="${esc(TAB_LOGOS[k][1])}"></span>`:tabIcon(k)+esc(l)}${n[k]!=null?`<span class="ct">${n[k]}</span>`:""}</button>`).join("");
 }
 function render(){
   if(S.auth.role==="owner"&&S.me.id&&!S.me.isOwner)setAuth({role:null,email:""});
