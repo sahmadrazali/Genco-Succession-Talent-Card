@@ -1006,6 +1006,53 @@ async function vacSave(id,root){
 async function vacDelete(id){const v=(S.incData?.vac||{})[id];if(!v)return null;
   const vac={...(S.incData?.vac||{})};delete vac[id];const bySn={...(S.incData?.bySn||{})};delete bySn["vac-"+id];
   const nx={...(S.incData||{}),vac,bySn};S.incData=nx;S.vacDel=null;await S.db.doc("meta/incsucc").set(nx);await logIt(`deleted vacant post ${v.t}`,"","INC");return true}
+/* Retired & former incumbents: meta/incsucc.former [plan records], plus staffing leavers (staff/leavers) at J00/M16/M15.
+   Reason / note for any row: meta/incsucc.fmeta[key] = {reason, note, hidden} */
+const FORMER_REASONS=["Retired","Resigned","Contract ended","Transferred","Promoted","Passed away","Other"];
+function formerKey(x){return x.sn?"sn:"+x.sn:"n:"+skey(x.n)}
+function formerCo(x){const t=[x.dept,x.ou,x.plc,x.job,x.pos,x.role,x.cat,x.full].join(" ");return /remaco|repair\s*&\s*maintenance\s+sdn/i.test(t)?"rem":/integrax/i.test(t)?"igx":"gen"}
+function formerRec(p,next){const name=String(p.incumbent||"").replace(/\(?\b(acting|pemangku)\b\)?/ig,"").trim();const st=S.staffIdx?.[skey(name)]||null;const ret=st?.ret||(parseDate(p.retire)?p.retire:"");
+  const rd=parseDate(ret);return {id:"f"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),src:"plan",n:name,sn:st?.sn?String(st.sn):"",role:p.role||"",full:p.full||"",track:p.track||"",cat:p.cat||"",
+    g:p.grade||st?.g||p.pgrade||"",dept:st?.dept||"",plc:st?.plc||"",job:st?.job||"",pos:st?.pos||"",ret,endedAt:new Date().toISOString(),by:S.auth?.email||"",next:next||"Vacant",
+    reason:rd&&monthsTo(rd)<=3?"Retired":"",acting:posActing(p)}}
+async function formerAdd(rec){const nx={...(S.incData||{}),former:[rec,...(S.incData?.former||[])].slice(0,500)};S.incData=nx;await S.db.doc("meta/incsucc").set(nx)}
+function formerList(sc){
+  const fm=S.incData?.fmeta||{};const out=[];const seen=new Set();
+  (S.incData?.former||[]).forEach(x=>{if(x.acting)return;const k=formerKey(x);const b=incBand(x.g);if(!b)return;
+    out.push({...x,key:k,b,co:formerCo(x),last:(x.track?(TRACKS[x.track]?.short||x.track)+" · ":"")+x.role,left:x.endedAt,from:"Removed from the plan"});seen.add(k)});
+  (S.staffLeft||[]).forEach(x=>{const b=incBand(x.g);if(!b)return;const k=formerKey(x);
+    const plan=out.find(o=>o.key===k);if(plan){plan.staffLeft=x.leftAt;return}
+    out.push({...x,key:k,b,co:formerCo(x),last:[x.pos,x.job&&x.job!==x.pos?x.job:""].filter(Boolean).join(" · "),left:x.leftAt,from:"Left the staffing list"})});
+  return out.filter(x=>x.co===sc&&!(fm[x.key]?.hidden)).map(x=>({...x,reason:fm[x.key]?.reason??x.reason??"",note:fm[x.key]?.note||""}))
+    .sort((a,b)=>String(b.left||"").localeCompare(String(a.left||""))||a.n.localeCompare(b.n))}
+function vFormer(SC,q,F,can){
+  const all=formerList(SC);const L=all.filter(x=>(F==="all"||x.b===F)&&(!q||[x.n,x.sn,x.last,x.dept,x.reason,x.note,x.next].join(" ").toLowerCase().includes(q)));
+  const gl={J00:"SGM · J00",M16:"M16 / CM16",M15:"M15 / CM15"};
+  if(!L.length)return `<div class="empty">${all.length?"No one matches this filter.":"No retired or former incumbents yet. When you remove an incumbent from a post in the plan, or someone at J00 / M16 / M15 leaves the staffing list, they are kept here with their last position."}</div>`;
+  const row=x=>{const ed=S.editing==="fm:"+x.key;
+    return `<tr><td><div style="font-weight:600">${esc(x.n)}</div><div class="faint mono" style="font-size:11.5px">${esc(x.sn||"")}${x.sn?" · ":""}${esc(x.g||"")}</div></td>
+      <td><div>${esc(x.last||"—")}</div><div class="faint" style="font-size:12px">${esc([x.dept,x.plc].filter(Boolean).join(" · "))}</div></td>
+      <td class="num" style="white-space:nowrap">${x.ret?esc(fmtD(x.ret)):"—"}</td>
+      <td style="white-space:nowrap">${x.left?esc(fmtDT(x.left).split(",")[0]):"—"}<div class="faint" style="font-size:11.5px">${esc(x.from)}</div></td>
+      <td>${x.src==="plan"?esc(x.next||"Vacant"):"—"}</td>
+      <td>${ed?`<select data-fmr aria-label="Reason"><option value="">—</option>${FORMER_REASONS.map(r=>`<option ${r===x.reason?"selected":""}>${r}</option>`).join("")}</select><input data-fmn value="${esc(x.note)}" placeholder="Note" style="margin-top:6px;width:100%">
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn primary" data-fmsave="${esc(x.key)}">Save</button><button class="btn" data-cancel>Cancel</button><button class="btn ghost danger" data-fmhide="${esc(x.key)}" title="Remove from this list">Remove</button></div>`
+        :`${x.reason?`<span class="status${x.reason==="Retired"?"":" warn"}">${esc(x.reason)}</span>`:`<span class="faint">—</span>`}${x.note?`<div class="faint" style="font-size:12px;margin-top:3px">${esc(x.note)}</div>`:""}${can?` <button class="btn ghost" style="padding:2px 8px;font-size:12px" data-edit="fm:${esc(x.key)}">Edit</button>`:""}`}</td></tr>`};
+  let body="";["J00","M16","M15"].forEach(b=>{const G=L.filter(x=>x.b===b);if(!G.length)return;
+    body+=`<tr class="teamh gradeh"><td colspan="6"><span class="gh-l">${gl[b]}</span><span class="faint" style="font-size:12px;margin-left:10px">${G.length} ${G.length===1?"person":"people"}</span></td></tr>`+G.map(row).join("")});
+  return `<div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Last position</th><th>Retirement</th><th>Left on</th><th>Replaced by</th><th>Reason / note</th></tr></thead><tbody>${body}</tbody></table></div>`}
+async function formerSave(key,root,hide){const fm={...(S.incData?.fmeta||{})};
+  if(hide)fm[key]={...(fm[key]||{}),hidden:true};else fm[key]={...(fm[key]||{}),reason:root.querySelector("[data-fmr]")?.value||"",note:(root.querySelector("[data-fmn]")?.value||"").trim().slice(0,200)};
+  const nx={...(S.incData||{}),fmeta:fm};S.incData=nx;await S.db.doc("meta/incsucc").set(nx);await logIt(hide?"removed a former incumbent from the list":"updated a former incumbent record",key.replace(/^n:/,""),"INC");return true}
+function opRow(o,can){const key="op:"+o.k;const title=[o.pos,o.job&&o.job!==o.pos?o.job:""].filter(Boolean).join(" · ");
+  if(S.editing===key)return `<tr><td colspan="4"><div class="inc-edit" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px"><div><div class="eyebrow" style="margin-bottom:6px">Vacant post (from staffing)</div><div style="font-weight:600">${esc(title)}</div><div class="faint" style="font-size:12.5px">${esc([o.dept,o.plc].filter(Boolean).join(" · "))}</div><div class="faint" style="font-size:12px;margin-top:8px">Last held by ${esc(o.lastN||"—")}. When a new holder of this post appears in the staffing list, these successors move to that row automatically.</div></div>
+    <div class="bench" data-incbench>${benchEdit({successors:o.L},key)}</div></div>
+    <div class="edit-actions" style="margin-top:10px">${S.vacDel===key?`<span class="faint" style="font-size:13px;align-self:center">Remove this post and its successors?</span><button class="btn danger" data-opdel="${esc(o.k)}">Yes, remove</button><button class="btn" data-vacdelno>Keep</button>`:`<button class="btn ghost danger" data-vacdelask="${esc(key)}">Remove post</button>`}<span style="flex:1"></span><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-opsave="${esc(o.k)}">Save</button></div></td></tr>`;
+  return `<tr class="inc-row vac-row"><td><div class="incb"><span class="vac-av" aria-hidden="true">—</span><div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span><span class="vac-tag">VACANT</span> <span class="mono faint">${esc(o.g||"")}</span></span>${can?`<button class="btn ghost inc-ed" data-edit="${esc(key)}">Edit</button>`:""}</div>
+    <div class="incm" style="color:var(--ink);font-weight:600">${esc(title)}</div><div class="incm">${esc([o.dept,o.plc].filter(Boolean).join(" · "))}${o.lastN?` · last held by ${esc(o.lastN)}`:""}</div></div></div></td>${mxCols({successors:o.L},key,true)}</tr>`}
+async function opSave(k,root){const list=readBench(root);const d=dupCheck(list);if(d){toast(`${d} is listed twice. Remove one entry before saving.`);throw{code:"skip"}}
+  const nx={...(S.incData||{}),byPos:{...(S.incData?.byPos||{}),[k]:list}};S.incData=nx;await S.db.doc("meta/incsucc").set(nx);await logIt(`updated successors for vacant post ${S.incData.posMeta?.[k]?.pos||""}`,list.length+" successor(s)","INC");return true}
+async function opDel(k){const byPos={...(S.incData?.byPos||{})},posM={...(S.incData?.posMeta||{})};const t=posM[k]?.pos||"";delete byPos[k];delete posM[k];const nx={...(S.incData||{}),byPos,posMeta:posM};S.incData=nx;S.vacDel=null;await S.db.doc("meta/incsucc").set(nx);await logIt(`removed vacant post ${t}`,"","INC");return true}
 function incScope(){return S.tab==="rem"||S.tab==="igx"?S.tab:"gen"}
 function incBand(g){const x=String(g||"").toUpperCase().trim();if(/^C?J00/.test(x))return "J00";const m=x.match(/^C?M(16|15)\b/);return m?"M"+m[1]:null}
 S.incQ="";S.incF="all";S.incData={bySn:{},ce:{}};
@@ -1016,7 +1063,20 @@ function incHeld(r){return incHeldAll(r).filter(p=>!posActing(p))}
 function incActing(r){return incHeldAll(r).filter(posActing)}
 function incCard(r){const cards=S.tc?.cards||{};if(r.sn&&cards[r.sn])return [r.sn,cards[r.sn]];return Object.entries(cards).find(([,c])=>(r.sn&&String(c.staffId||"")===String(r.sn))||skey(c.name)===skey(r.n))||null}
 function incCE(r){const h=incHeld(r)[0];if(h){const v=incContract(h);if(v)return v}const c=incCard(r);return c?.[1]?.contractEndDate||S.incData?.ce?.[r.sn]||""}
-function incPool(r){const h=incHeld(r)[0];if(h)return {held:h,poolId:h.pool,pool:S.pools[h.pool]||{successors:[]}};return {held:null,poolId:null,pool:{successors:S.incData?.bySn?.[r.sn]||[]}}}
+/* Successors belong to the POSITION, not the person. A staffing post is identified by its SAP position no. ("Position" column)
+   when the file has it, otherwise by Position Text + Job Text + Org unit + Department. */
+function pkNorm(x){return String(x||"").toLowerCase().replace(/\s+/g," ").trim()}
+function posKey(r){return r.pid&&/\d/.test(r.pid)?"pid:"+String(r.pid).trim():"pk:"+[r.pos,r.job,r.ou,r.dept].map(pkNorm).join("|")}
+function posMeta(r){return {pos:r.pos||"",job:r.job||"",ou:r.ou||"",dept:r.dept||"",plc:r.plc||"",g:r.g||"",co:incCo(r),lastN:r.n||"",lastSn:String(r.sn||""),at:new Date().toISOString()}}
+function incPool(r){const h=incHeld(r)[0];if(h)return {held:h,poolId:h.pool,pool:S.pools[h.pool]||{successors:[]}};const k=posKey(r);return {held:null,poolId:null,pkey:k,pool:{successors:S.incData?.byPos?.[k]||[]}}}
+/* Staffing posts that still have successors but no holder in the latest staffing list: shown as VACANT until a new holder appears */
+function openPosts(sc){const live=new Set((S.staff||[]).filter(r=>incBand(r.g)).map(posKey));const bp=S.incData?.byPos||{},pm=S.incData?.posMeta||{};
+  return Object.keys(bp).filter(k=>!live.has(k)&&(bp[k]||[]).length&&pm[k]&&(pm[k].co||"gen")===sc).map(k=>({k,...pm[k],L:bp[k]}))}
+/* one-time move of benches saved per staff no. (older versions) to the post that person holds now */
+async function incMigrate(){if(S.incMigrated||!isFull()||!(S.staff||[]).length||!S.incData)return;const bs=S.incData.bySn||{};const keys=Object.keys(bs).filter(k=>!k.startsWith("vac-")&&(bs[k]||[]).length);S.incMigrated=true;if(!keys.length)return;
+  const byPos={...(S.incData.byPos||{})},posM={...(S.incData.posMeta||{})},bySn={...bs};let n=0;
+  keys.forEach(sn=>{const r=S.staffById?.[String(sn)];if(!r||incHeld(r).length)return;const k=posKey(r);if(!(byPos[k]||[]).length){byPos[k]=bs[sn];posM[k]=posMeta(r)}delete bySn[sn];n++});
+  if(!n)return;const nx={...S.incData,byPos,posMeta:posM,bySn};S.incData=nx;try{await S.db.doc("meta/incsucc").set(nx);await logIt(`moved ${n} successor list${n===1?"":"s"} from people to their positions`,"","INC")}catch(e){console.warn("migration skipped",e)}}
 
 /* ---------- SGM/M16/M15 dashboard ---------- */
 function incRing(pct,col){const R=26,C=2*Math.PI*R;return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--sunk,#e6eef7)" stroke-width="7"/><circle cx="32" cy="32" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor">${pct}%</text></svg>`}
@@ -1066,15 +1126,24 @@ function vInc(){
   const srt=(a,b)=>{if(K?.sort==="ret")return String(a.ret||"9").localeCompare(String(b.ret||"9"))||a.n.localeCompare(b.n);if(K?.sort==="ce")return String(incCE(a)||"9").localeCompare(String(incCE(b)||"9"))||a.n.localeCompare(b.n);return a.n.localeCompare(b.n)};
   const can=isFull();
   const VL=K?[]:vacOf(SC).filter(v=>!q||[v.t,v.g,v.dept,v.note,"vacant"].join(" ").toLowerCase().includes(q));
-  const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort(srt);const V=VL.filter(v=>incBand(v.g)===band).sort((a,b)=>String(a.t).localeCompare(String(b.t)));
+  const sec=(band,label)=>{const L=rows.filter(r=>incBand(r.g)===band).sort(srt);const V=VL.filter(v=>incBand(v.g)===band).sort((a,b)=>String(a.t).localeCompare(String(b.t)));const O=K?[]:openPosts(SC).filter(o=>incBand(o.g)===band&&(!q||[o.pos,o.job,o.dept,o.lastN,"vacant"].join(" ").toLowerCase().includes(q)));
     const newRow=S.editing==="vac:new"&&band===incBand(S.vacNewG||"M15")?`<tr><td colspan="4">${vacForm({g:S.vacNewG||"M15"},true)}</td></tr>`:"";
-    if(!L.length&&!V.length&&!newRow)return (q||K)?"":`<tr class="teamh gradeh"><td colspan="4"><span class="gh-l">${label}</span><span class="faint" style="font-size:12px;margin-left:10px">0 people</span></td></tr><tr><td colspan="4" class="faint" style="padding:12px 16px;font-size:12.5px">No one at this grade in the staffing list.</td></tr>`;
+    if(!L.length&&!V.length&&!O.length&&!newRow)return (q||K)?"":`<tr class="teamh gradeh"><td colspan="4"><span class="gh-l">${label}</span><span class="faint" style="font-size:12px;margin-left:10px">0 people</span></td></tr><tr><td colspan="4" class="faint" style="padding:12px 16px;font-size:12.5px">No one at this grade in the staffing list.</td></tr>`;
     const nc=L.filter(r=>/^C/i.test(r.g)).length;const withS=L.filter(r=>(incPool(r).pool.successors||[]).length).length;
-    return `<tr class="teamh gradeh"><td colspan="4"><span class="gh-l">${label}</span><span class="faint" style="font-size:12px;margin-left:10px">${L.length} ${L.length===1?"person":"people"}${nc?` · ${nc} on contract`:""} · ${withS} with successors${V.length?` · <span style="color:var(--r2,#d9534f)">${V.length} vacant</span>`:""}</span></td></tr>`+newRow+V.map(v=>vacRow(v,can)).join("")+L.map(r=>incRow(r,can)).join("")};
-  const F=S.incF||"all";const body=(F==="all"||F==="J00"?sec("J00","SGM · J00"):"")+(F==="all"||F==="M16"?sec("M16","M16 / CM16"):"")+(F==="all"||F==="M15"?sec("M15","M15 / CM15"):"");
+    return `<tr class="teamh gradeh"><td colspan="4"><span class="gh-l">${label}</span><span class="faint" style="font-size:12px;margin-left:10px">${L.length} ${L.length===1?"person":"people"}${nc?` · ${nc} on contract`:""} · ${withS} with successors${V.length+O.length?` · <span style="color:var(--r2,#d9534f)">${V.length+O.length} vacant</span>`:""}</span></td></tr>`+newRow+V.map(v=>vacRow(v,can)).join("")+O.map(o=>opRow(o,can)).join("")+L.map(r=>incRow(r,can)).join("")};
+  const F=S.incF||"all";
+  const FV=S.incView==="former";const nFormer=formerList(SC).length;
+  const vsw=`<div class="seg" role="group" aria-label="View" style="margin-bottom:12px"><button data-incview="cur" aria-pressed="${!FV}">Current</button><button data-incview="former" aria-pressed="${FV}">Retired &amp; former <span class="faint" style="font-size:11px">${nFormer}</span></button></div>`;
+  if(FV){const cntF=b=>formerList(SC).filter(x=>x.b===b).length;
+    const segF=`<div class="seg" role="group" aria-label="Grade filter" style="align-self:end">${[["all","All",nFormer],["J00","SGM",cntF("J00")],["M16","M16",cntF("M16")],["M15","M15",cntF("M15")]].map(([k,l,n])=>`<button data-incf="${k}" aria-pressed="${F===k}">${l} <span class="faint" style="font-size:11px">${n}</span></button>`).join("")}</div>`;
+    return `<section><div class="section-head"><div><h2>${TTL}</h2><p class="faint" style="margin:4px 0 0;font-size:12.5px">Retired and former incumbents, with their last position, for future reference.</p></div></div>${vsw}
+      <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 320px"><label for="inc-q">Search</label><input id="inc-q" type="search" data-incq value="${esc(S.incQ)}" placeholder="Name, staff no., position or reason" autocomplete="off"></div>${segF}</div>
+      ${vFormer(SC,q,F,can)}</section>`}
+  const body=(F==="all"||F==="J00"?sec("J00","SGM · J00"):"")+(F==="all"||F==="M16"?sec("M16","M16 / CM16"):"")+(F==="all"||F==="M15"?sec("M15","M15 / CM15"):"");
   const cnt=b=>rows.filter(r=>incBand(r.g)===b).length;
   const seg=`<div class="seg" role="group" aria-label="Grade filter" style="align-self:end">${[["all","All",rows.length],["J00","SGM",cnt("J00")],["M16","M16",cnt("M16")],["M15","M15",cnt("M15")]].map(([k,l,n])=>`<button data-incf="${k}" aria-pressed="${F===k}">${l} <span class="faint" style="font-size:11px">${n}</span></button>`).join("")}</div>`;
   return `<section><div class="section-head"><div><h2>${TTL}</h2><p class="faint" style="margin:4px 0 0;font-size:12.5px">${SC==="rem"?"TNB Repair &amp; Maintenance Sdn. Bhd. (REMACO) only · the rest of Genco is in the SGM/M16/M15 tab.":SC==="igx"?"Integrax only · the rest of Genco is in the SGM/M16/M15 tab.":"Genco, without REMACO and Integrax · each has its own tab."}</p></div>${legend}</div>
+  ${vsw}
   ${incDash(all)}
   <div class="toolbar" style="margin-bottom:12px"><div class="field" style="flex:1 1 320px"><label for="inc-q">Search</label><input id="inc-q" type="search" data-incq value="${esc(S.incQ)}" placeholder="Name, staff no., position or department" autocomplete="off"></div>${seg}${can?`<button class="btn primary" style="align-self:end" data-vacnew>+ Vacant post</button>`:""}</div>
   ${K?`<div class="inc-filt" id="inc-list"><span>Showing <b>${esc(K.l)}</b> · ${(n=>n+(n===1?" person":" people"))(F==="all"?rows.length:rows.filter(r=>incBand(r.g)===F).length)}${F!=="all"?" in "+(F==="J00"?"SGM":F):""}${K.sort==="ret"?" · sorted by retirement date":K.sort==="ce"?" · sorted by contract end date":""}</span><button class="btn ghost" data-inck="">Clear ×</button></div>`:`<div id="inc-list"></div>`}
@@ -1091,7 +1160,7 @@ function incRow(r,can){
   if(S.editing===key){
     return `<tr id="inc-${esc(r.sn)}"><td colspan="4"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px" class="inc-edit">
       <div>${info}<div class="field" style="margin-top:10px"><label for="inc-ce">Contract end date</label><input id="inc-ce" type="date" value="${esc(ce)}"></div>
-      <div class="faint" style="font-size:12px;margin-top:6px">${held.length?`Successors here are the bench of <b>${esc(TRACKS[held[0].track].short+" · "+held[0].role)}</b>; changes show in that tab too.`:acting.length?`Acting in <b>${esc(acting.map(p=>TRACKS[p.track].short+" · "+p.role).join(", "))}</b>. That post's successors stay in its own tab; the successors here are for this person's own post and are kept on this page.`:"This person has no position in the succession plan, so the successors are kept on this page."}</div>
+      <div class="faint" style="font-size:12px;margin-top:6px">${held.length?`Successors here are the bench of <b>${esc(TRACKS[held[0].track].short+" · "+held[0].role)}</b>; changes show in that tab too.`:acting.length?`Acting in <b>${esc(acting.map(p=>TRACKS[p.track].short+" · "+p.role).join(", "))}</b>. That post's successors stay in its own tab; the successors here are for this person's own post and are kept on this page.`:`Successors belong to the post <b>${esc([r.pos,r.job&&r.job!==r.pos?r.job:""].filter(Boolean).join(" · "))}</b>, not to the person. When someone else holds this post in a new staffing list, the successors stay with it.`}</div>
       ${canEditStaff()?`<button class="btn ghost" style="margin-top:8px" data-sfedit="${esc(r.sn)}">Edit staff record</button>`:""}</div>
       <div class="bench" data-incbench>${benchEdit(P.pool,P.poolId||key)}</div></div>
       <div class="edit-actions" style="margin-top:10px"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-incsave="${esc(r.sn)}">Save</button></div></td></tr>`}
@@ -1101,8 +1170,8 @@ async function incSave(sn,root){
   const ce=(root.querySelector("#inc-ce")?.value||"").trim();const old=incCE(r);
   if(P.poolId){const res=await savePool(P.poolId,root,TRACKS[P.held.track].short+" "+P.held.role);if(res===false)throw{code:"skip"};if(res)changed=true}
   else{const list=readBench(root);const d=dupCheck(list);if(d){toast(`${d} is listed twice. Remove one entry before saving.`);throw{code:"skip"}}
-    const before=S.incData?.bySn?.[sn]||[];const ch=diffBench(before,list);const g=list.some(x=>{const o=before.find(b=>norm(b.n)===norm(x.n));return o&&(o.g!==x.g||o.note!==x.note)});
-    if(ch.length||g){const nx={...(S.incData||{}),bySn:{...(S.incData?.bySn||{}),[sn]:list}};S.incData=nx;await S.db.doc("meta/incsucc").set(nx);await logIt(`updated successors for ${r.n}`,ch.join(" · ")||"Grade or note changes","INC");changed=true}}
+    const k=P.pkey;const before=S.incData?.byPos?.[k]||[];const ch=diffBench(before,list);const g=list.some(x=>{const o=before.find(b=>norm(b.n)===norm(x.n));return o&&(o.g!==x.g||o.note!==x.note)});
+    if(ch.length||g){const bySn={...(S.incData?.bySn||{})};delete bySn[sn];const nx={...(S.incData||{}),bySn,byPos:{...(S.incData?.byPos||{}),[k]:list},posMeta:{...(S.incData?.posMeta||{}),[k]:posMeta(r)}};S.incData=nx;await S.db.doc("meta/incsucc").set(nx);await logIt(`updated successors for ${r.pos||"post"} held by ${r.n}`,ch.join(" · ")||"Grade or note changes","INC");changed=true}}
   if(ce!==old){const c=incCard(r);
     if(c)await S.db.doc("talentCards/"+c[0]).update({contractEndDate:ce,updatedAt:new Date().toISOString()});
     for(const p of incHeld(r))await S.db.doc("positions/"+p.id).update({contractEnd:ce,contractEndFor:ce?p.incumbent:""});
@@ -1171,7 +1240,7 @@ function fmtD(iso){if(!iso)return"—";const [y,m,d]=iso.split("-");return `${+d
 function retSoon(iso){const d=parseDate(iso);return d&&monthsTo(d)<=18&&monthsTo(d)>-1}
 function staffLoaded(){
   S.staff=Object.keys(S.staffChunks).sort().flatMap(k=>S.staffChunks[k]);
-  S.staffIdx={};S.staffById={};S.staff.forEach(r=>{S.staffIdx[skey(r.n)]=r;if(r.sn)S.staffById[String(r.sn)]=r});
+  S.staffIdx={};S.staffById={};S.staff.forEach(r=>{S.staffIdx[skey(r.n)]=r;if(r.sn)S.staffById[String(r.sn)]=r});setTimeout(incMigrate,1500);
   const dl=document.getElementById("staffnames");
   dl.innerHTML=S.staff.map(r=>`<option value="${esc(r.n)}">${esc(r.g)} · ${esc(r.pos)} · ${esc(r.plc||r.dept)}</option>`).join("");
 }
@@ -1198,7 +1267,7 @@ function nameKey(s){return String(s||"").toLowerCase().replace(/\b(bin|binti|bte
 function nameSim(a,b){a=nameKey(a);b=nameKey(b);if(!a||!b)return 0;if(a===b)return 1;const bg=x=>{const m=new Map();for(let i=0;i<x.length-1;i++){const g=x.slice(i,i+2);m.set(g,(m.get(g)||0)+1)}return m};const A=bg(a),B=bg(b);let o=0;A.forEach((v,k)=>o+=Math.min(v,B.get(k)||0));return 2*o/((a.length-1)+(b.length-1))}
 function kpiFmt(v){const n=typeof v==="number"?v:parseFloat(String(v??"").replace(",","."));return isFinite(n)&&n>0?n.toFixed(2):""}
 function xDate(v){if(v instanceof Date&&!isNaN(v)){const d=new Date(v.getTime()+432e5);const y=d.getUTCFullYear();return y>=9000?"":`${y}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`}const t=String(v??"").trim();let m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[1]}-${m[2]}-${m[3]}`;m=t.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:""}
-const SF_MAP={n:"Complete Name",sn:"Holder",g:"Payscale Group_x",pos:"Position Text",job:"Job Text",dept:"Department Name",ou:"Organizational Unit Text",plc:"Placement",em:"Email Address",cat:"Category",joined:"Tarikh Mula Dgn. LLN/TNB",ret:"Tarikh Persaraan",since:"Position Holder Start Date",qual:"Qualification",study:"Branch of Study",age:"Umur"};
+const SF_MAP={pid:"Position",n:"Complete Name",sn:"Holder",g:"Payscale Group_x",pos:"Position Text",job:"Job Text",dept:"Department Name",ou:"Organizational Unit Text",plc:"Placement",em:"Email Address",cat:"Category",joined:"Tarikh Mula Dgn. LLN/TNB",ret:"Tarikh Persaraan",since:"Position Holder Start Date",qual:"Qualification",study:"Branch of Study",age:"Umur"};
 async function readKPIFile(file){
   if(!await loadAny(["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js","https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js","https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"],()=>!!window.XLSX))throw new Error("Couldn't load the Excel reader. Check your internet connection.");
   const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];
@@ -1328,7 +1397,7 @@ function leaverLinks(x){if(secretView())return {inc:[],succ:[],card:null};const 
   const inc=posList().filter(p=>p.incumbent&&!isVacant(p)&&skey(p.incumbent.replace(/\(?\b(acting|pemangku)\b\)?/ig,""))===k);
   const succ=[];poolList().forEach(pl=>(pl.successors||[]).forEach(s=>{if(skey(s.n)===k)succ.push({pl,r:s.r})}));
   const card=Object.entries(S.tc?.cards||{}).find(([,c])=>(x.sn&&String(c.staffId||"")===x.sn)||skey(c.name)===k)||null;
-  const own=Object.entries(S.incData?.bySn||{}).some(([,L])=>(L||[]).some(s=>skey(s.n)===k));
+  const own=[...Object.values(S.incData?.bySn||{}),...Object.values(S.incData?.byPos||{})].some(L=>(L||[]).some(s=>skey(s.n)===k));
   return {inc,succ,card,own}}
 function mergeLeavers(list,add,backSns){const back=new Set(backSns.map(String));const out=(list||[]).filter(x=>!back.has(String(x.sn)));
   add.forEach(a=>{const i=out.findIndex(x=>String(x.sn)===String(a.sn)&&x.status!=="handled");if(i>=0)out[i]={...out[i],...a,status:out[i].status};else out.unshift(a)});return out}
@@ -1554,6 +1623,7 @@ async function savePos(pid,root){
     if(hit&&hit[1].contractEndDate!==v.contractEnd){try{await S.db.doc("talentCards/"+hit[0]).update({contractEndDate:v.contractEnd,updatedAt:new Date().toISOString()})}catch(e){console.warn("talent card not updated",e)}}}
   if(v.cat&&v.cat!==p.cat){const m=catsOf(p.track);if(m[v.cat])v.pool=m[v.cat]}
   await S.db.doc("positions/"+pid).update({...v,...stamp()});
+  if(p.incumbent&&!isVacant(p)&&skey(v.incumbent||"")!==skey(p.incumbent)){try{await formerAdd(formerRec(p,v.incumbent&&!/vacant/i.test(v.incumbent)?v.incumbent:"Vacant"))}catch(e){console.warn("former incumbent not recorded",e)}}
   if(p.track==="L2"&&v.role!==p.role&&S.pools[p.pool])await S.db.doc("pools/"+p.pool).update({label:v.role});
   await logIt(`updated ${v.role}`,ch.join(" · "),p.track);
   return true;
@@ -1571,6 +1641,7 @@ async function addPosition(tr){
 async function deletePosition(pid){
   const p=S.positions[pid];
   await S.db.doc("positions/"+pid).delete();
+  if(p.incumbent&&!isVacant(p)){try{await formerAdd({...formerRec(p,"Post deleted")})}catch(e){console.warn("former incumbent not recorded",e)}}
   if(p.track==="L2"&&!posList("L2").some(x=>x.id!==pid&&x.pool===p.pool))await S.db.doc("pools/"+p.pool).delete();
   await logIt(`deleted position ${p.role}`,p.incumbent?`Incumbent was ${p.incumbent}`:"",p.track);
   return true;
@@ -1583,7 +1654,7 @@ async function guarded(fn){
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const t=e.target.closest("button,[data-tab]");if(!t)return;
-  if(t.dataset.tab){if(t.dataset.tab!==S.tab){S.incK="";S.incF="all";S.incQ=""}S.tab=t.dataset.tab;if(S.tc)S.tc.ret=null;S.editing=null;S.filter="all";try{localStorage.setItem("gsp.tab",S.tab)}catch(e){};render();window.scrollTo({top:0});return}
+  if(t.dataset.tab){if(t.dataset.tab!==S.tab){S.incK="";S.incF="all";S.incQ="";S.incView="cur"}S.tab=t.dataset.tab;if(S.tc)S.tc.ret=null;S.editing=null;S.filter="all";try{localStorage.setItem("gsp.tab",S.tab)}catch(e){};render();window.scrollTo({top:0});return}
   if(t.dataset.goto){$("#dlg").open&&$("#dlg").close();S.tab=t.dataset.goto;S.filter="all";render();const el=document.getElementById("pos-"+t.dataset.pos);if(el){el.scrollIntoView({block:"center"});el.style.outline="2px solid var(--accent)";setTimeout(()=>el.style.outline="",1800)}return}
   if(t.dataset.person){openPerson(t.dataset.person);$("#qres").hidden=true;return}
   if(t.hasAttribute("data-close")){$("#dlg").close();return}
@@ -1607,10 +1678,15 @@ document.addEventListener("click",e=>{
   if(t.dataset.lvdel!=null&&canEditStaff()){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="Delete?";return}const i=+t.dataset.lvdel;const all=(S.staffLeft||[]).slice().sort((a,b)=>String(b.leftAt).localeCompare(String(a.leftAt))||a.n.localeCompare(b.n));const x=all[i];if(!x)return;
     saveLeavers((S.staffLeft||[]).filter(y=>y!==x)).then(()=>{render();toast("Record deleted");logIt(`deleted the leaver record for ${x.n}`,"","STAFF")}).catch(e=>{console.error(e);toast("Couldn't delete.")});return}
   if(t.dataset.incf){S.incK=S.incK&&t.closest(".inc-kpis")?S.incK:S.incK;S.incF=t.dataset.incf;S.editing=null;render();return}
+  if(t.dataset.incview){S.incView=t.dataset.incview;S.incK="";S.incF="all";S.editing=null;render();return}
+  if(t.dataset.fmsave){const k=t.dataset.fmsave;guarded(()=>formerSave(k,t.closest("td"),false));return}
+  if(t.dataset.fmhide){const k=t.dataset.fmhide;guarded(()=>formerSave(k,t.closest("td"),true));return}
   if(t.hasAttribute("data-vacnew")){S.vacNewG=S.incF&&S.incF!=="all"?S.incF:"M15";S.incK="";S.editing="vac:new";render();document.querySelector("[data-vacform] [data-v=t]")?.focus();return}
   if(t.dataset.vacsave){const id=t.dataset.vacsave;t.disabled=true;guarded(async()=>{try{return await vacSave(id,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
   if(t.dataset.vacdelask){S.vacDel=t.dataset.vacdelask;render();return}
   if(t.hasAttribute("data-vacdelno")){S.vacDel=null;render();return}
+  if(t.dataset.opsave){const k=t.dataset.opsave;t.disabled=true;guarded(async()=>{try{return await opSave(k,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
+  if(t.dataset.opdel){const k=t.dataset.opdel;guarded(()=>opDel(k));return}
   if(t.dataset.vacdel){const id=t.dataset.vacdel;guarded(()=>vacDelete(id));return}
   if(t.dataset.incsave){const sn=t.dataset.incsave;t.disabled=true;guarded(async()=>{try{return await incSave(sn,t.closest("td"))}catch(e){t.disabled=false;throw e}});return}
   if(t.dataset.mxmore){S.mxOpen[t.dataset.mxmore]=!S.mxOpen[t.dataset.mxmore];const y=scrollY;render();scrollTo(0,y);return}
@@ -2474,7 +2550,7 @@ async function onAuth(u){
   sub(db.collection("staff"),s=>{S.staffChunks={};S.staffLeft=[];s.docs.forEach(d=>{if(d.id==="leavers"){S.staffLeft=d.data()?.list||[];return}S.staffChunks[d.id]=d.data()?.rows||[]});staffLoaded();if(!S.editing)render()});
   sub(db.doc("meta/staffinfo"),s=>{S.staffInfo=s.data()||null});
   if(!secretView()){sub(db.doc("meta/reviewed"),s=>{S.reviewed=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()});
-    sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};if((S.tab==="inc"||S.tab==="rem"||S.tab==="igx")&&!S.editing)render()});
+    sub(db.doc("meta/incsucc"),s=>{S.incData=s.data()||{bySn:{},ce:{}};setTimeout(incMigrate,1500);if((S.tab==="inc"||S.tab==="rem"||S.tab==="igx")&&!S.editing)render()});
     sub(db.doc("meta/trackupdates"),s=>{S.trackUpd=s.data()||{};if(REV_TABS[S.tab]&&!S.editing)render()})}
   sub(db.collection("talentCards"),s=>{S.tc.cards={};s.docs.forEach(d=>S.tc.cards[d.id]=d.data());S.tc.loaded=true;safeRender()});
   render();updateWho();
