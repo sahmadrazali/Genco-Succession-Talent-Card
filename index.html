@@ -1870,7 +1870,7 @@ function tcList(){
   const n=r=>all.filter(c=>c.riskOfLoss===r).length;
   const adm=Object.values(S.tc.admins).filter(a=>a.email!==OWNER_EMAIL).sort((a,b)=>a.email.localeCompare(b.email));
   return `<section><div class="section-head"><div><div class="eyebrow">Employee e-portfolio · masterlist</div><h2>Talent Card</h2></div>
-    <div class="toolbar">${isViewer()?"":`<button class="btn" data-tcadmins>${S.tc.showAdmins?"Close":isOwnerSession()?"Manage access":"My password"}</button><button class="btn" data-tcpptup title="Upload talent cards from a PowerPoint file">Upload PowerPoint</button><input type="file" id="tc-ppt" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden><button class="btn primary" data-tcnew>+ New talent card</button>`}${S.auth.role?`<button class="btn ghost" data-tcsignout>Sign out</button>`:""}</div></div>
+    <div class="toolbar">${isViewer()?"":`<button class="btn" data-tcadmins>${S.tc.showAdmins?"Close":isOwnerSession()?"Manage access":"My password"}</button><button class="btn" data-tcpptup title="Upload talent cards from a PowerPoint file">Upload PowerPoint</button><input type="file" id="tc-ppt" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden><button class="btn" data-tccpup title="Update talent cards from SuccessFactors Candidate Profile print previews (PDF)">Upload Candidate Profile</button><input type="file" id="tc-cp" accept=".pdf,application/pdf" multiple hidden><button class="btn primary" data-tcnew>+ New talent card</button>`}${S.auth.role?`<button class="btn ghost" data-tcsignout>Sign out</button>`:""}</div></div>
   ${S.tc.showAdmins?`<div class="panel" style="margin-bottom:14px">${isOwnerSession()?`<div class="section-head"><div><h3 style="font-size:15px">People with access</h3><div class="faint" style="font-size:12.5px"><strong>Full access</strong>: sees and edits the whole portal (cannot manage access). <strong>View only</strong>: sees the whole portal, read-only. <strong>Admin</strong>: talent cards and staff directory only.</div></div></div>
     <ul class="ppl">${adm.length?adm.map(a=>`<li><span><span class="mono">${esc(a.email.endsWith("@"+USERNAME_DOMAIN)?a.email.split("@")[0]:a.email)}</span> <span class="pill">${esc({viewer:"View only",editor:"Full access"}[a.role]||"Admin")}</span>${a.name?` <span class="faint" style="font-size:12px">${esc(a.name)}</span>`:""}</span><button class="btn ghost danger" data-tcadmrm="${esc(a.email)}">Remove access</button></li>`).join(""):`<li class="faint">No one else has access yet.</li>`}</ul>
     <div class="toolbar" style="margin-top:10px"><div class="field" style="flex:1 1 160px"><label for="tc-admin-role">Access</label><select id="tc-admin-role"><option value="editor">Full access (view &amp; edit)</option><option value="viewer">View only</option><option value="admin" selected>Admin (talent card &amp; staff)</option></select></div><div class="field" style="flex:1 1 200px"><label for="tc-admin-new">Username</label><input id="tc-admin-new" placeholder="e.g. hod1" autocomplete="off"></div><div class="field" style="flex:1 1 180px"><label for="tc-admin-pw">Password</label><input id="tc-admin-pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div><button class="btn primary" data-tcadmadd style="align-self:end">Add user</button></div>`:""}
@@ -2111,6 +2111,71 @@ function tcMergePpt(c,mode){
   const filled=[d.photoDataUrl,d.grade&&d.retirementDate,(d.kpi||[]).some(x=>tcReal(x.score)),(d.careerAspiration||[]).length,(d.education||[]).length,(d.workExperience||[]).length,(d.keyAchievements||[]).length,(d.strength||[]).length,(d.development||[]).length].filter(Boolean).length;
   return {card:d,exId,inStaff:!!st,filled,changed}}
 
+/* SuccessFactors "Candidate Profile Print Preview" PDF -> talent-card fields.
+   items: [{p:page,x,y,s}] with y measured from the top of the page.
+   Reads only what a talent card needs (name, staff no., grade, current post, education, TNB work history, KPI);
+   personal details (IC, birth date, address, race, religion, phone, references…) are never read. */
+function cpParse(items){
+  const SECT=["Education Info","SPM/SPMV or STPM Results","Technical/ Professional Certification/","Skills / Expertise","TNB Working Experiences","Historical Performance Record","Previous Employment","Language Skills","Individual Honours & Awards Received","Community/Volunteering/CSR","Job Preference","Geographic Preferences","References","Significant Achievements /","Comments","Correspondence","Jobs Applied","Tags"];
+  const it=items.map(t=>({...t,s:String(t.s||"").replace(/[\ue000-\uf8ff]/g,"")})).filter(t=>t.s.trim()&&t.y>28&&t.y<822);
+  const p1=it.filter(t=>t.p===1&&t.y<135&&t.x<200).sort((a,b)=>a.y-b.y);
+  const name=(p1[0]?.s||"").replace(/\s*\.\s*$/,"").trim();
+  /* right column: only Staff No. and Grade/Level */
+  const right={};const rl=it.filter(t=>t.x>=370&&t.x<455),rv=it.filter(t=>t.x>=455);
+  rl.forEach(l=>{const lab=l.s.replace(/\*/g,"").trim();if(!/^(Staff No\.|Grade\/Level)$/.test(lab))return;const v=rv.find(v=>v.p===l.p&&Math.abs(v.y-l.y)<3);if(v)right[lab]=v.s.trim()});
+  /* left column: rows of label + value, in reading order */
+  const L=it.filter(t=>t.x<340&&!(t.p===1&&t.y<135));
+  const rows=[];const key=t=>t.p*10000+t.y;
+  [...new Set(L.map(t=>t.p+":"+Math.round(t.y)))].map(k=>{const [p,y]=k.split(":").map(Number);return {p,y}}).sort((a,b)=>key(a)-key(b)).forEach(({p,y})=>{
+    const on=L.filter(t=>t.p===p&&Math.abs(t.y-y)<1.5);if(!on.length)return;
+    const lab=on.filter(t=>t.x<200&&t.s.trim()).sort((a,b)=>a.x-b.x).map(t=>t.s.trim()).join(" ").replace(/\*/g,"").replace(/\s+/g," ").trim();
+    const val=on.filter(t=>t.x>=200&&t.s.trim()).sort((a,b)=>a.x-b.x).map(t=>t.s).join(" ").replace(/\s+/g," ").trim();
+    const last=rows[rows.length-1];if(last&&last.p===p&&Math.abs(last.y-y)<1.5)return;
+    if(lab||val)rows.push({p,y,lab,val})});
+  const recs=[];let sect="",cur=null;
+  rows.forEach(r=>{
+    const sec=SECT.find(s=>r.lab&&r.lab.startsWith(s));if(sec&&!r.val){sect=sec;cur=null;return}
+    if(r.lab){const starts={"Education Info":"Education Level","TNB Working Experiences":"Position (Job)","Historical Performance Record":"Year"}[sect];
+      if(r.lab===starts||!cur){cur={sect,f:{}};recs.push(cur)}
+      cur.f[r.lab]=r.val;cur.lastLab=r.lab}
+    else if(cur&&cur.lastLab&&r.val){cur.f[cur.lastLab]=(cur.f[cur.lastLab]?cur.f[cur.lastLab]+" ":"")+r.val}});
+  /* page-break artefacts: a value cut at the foot of a page is repeated at the top of the next one, so keep the longest */
+  return {name,staffId:right["Staff No."]||"",grade:right["Grade/Level"]||"",recs}}
+function cpDate(s){const m=String(s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:""}
+function cpMon(iso){if(!iso)return "";const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return M[+iso.slice(5,7)-1]+" "+iso.slice(0,4)}
+function cpTitleKey(s){return String(s||"").toLowerCase().replace(/\bt\/b\b/g,"t/biasa").replace(/\behs\b/g,"hse").replace(/[^a-z0-9]/g,"")}
+function cpCard(P){
+  const ed=P.recs.filter(r=>r.sect==="Education Info").map(r=>{const f=r.f;const q=(f["Qualification"]||"").trim(),maj=(f["Major"]||"").trim(),sch=(f["School/University/Institution Name"]||f["School/University/Institution"]||"").trim();
+    const y=(cpDate(f["Graduation Date"])||"").slice(0,4);return {level:q,detail:[maj&&!/^n\/?a$/i.test(maj)?maj:"",sch].filter(Boolean).join(", "),year:y}}).filter(e=>e.level||e.detail).sort((a,b)=>String(b.year).localeCompare(String(a.year)));
+  /* TNB work history: one line per position, from the first post to the current one */
+  const W=P.recs.filter(r=>r.sect==="TNB Working Experiences"&&r.f["Position (Job)"]).map(r=>({t:r.f["Position (Job)"].trim(),k:cpTitleKey(r.f["Position (Job)"]),s:cpDate(r.f["Start Date"]),e:cpDate(r.f["End Date"]),g:(r.f["Pay Scale Group"]||"").trim(),div:(r.f["Division"]||"").trim(),dept:(r.f["Department"]||"").trim(),unit:(r.f["Unit/Section"]||"").trim()}))
+    .filter(w=>w.s).sort((a,b)=>a.s.localeCompare(b.s)||(a.e||"9").localeCompare(b.e||"9"));
+  const G=[];W.forEach(w=>{const g=G[G.length-1];if(g&&g.k===w.k){if(w.s<g.s)g.s=w.s;if(w.e&&w.e>g.e)g.e=w.e;g.last=w;if(w.g&&!g.gr.includes(w.g))g.gr.push(w.g)}else G.push({k:w.k,t:w.t,s:w.s,e:w.e||"",last:w,gr:w.g?[w.g]:[]})});
+  const latest=G[G.length-1];
+  const work=G.map((g,i)=>{const L=g.last;const open=i===G.length-1&&!(W.filter(w=>w.k===g.k).slice(-1)[0].e);
+    const co=/tnb power generation|power generation|penjanaan|genco|tpgsb|stesen|\bsj|s\.j\./i.test([L.div,L.dept,L.unit,L.t].join(" "))?"TNB Genco":"TNB";
+    return {year:`${cpMon(g.s)} – ${open?"Present":cpMon(g.e)}`,post:L.t+(g.gr.length?` (${g.gr.join(" → ")})`:""),company:co,dept:[L.dept,L.unit].filter(Boolean).join(" · ")}}).reverse();
+  const kpi=P.recs.filter(r=>r.sect==="Historical Performance Record"&&/^\d{4}$/.test((r.f["Year"]||"").trim())).map(r=>({year:r.f["Year"].trim(),score:(r.f["KPI Rating"]||"").trim()})).filter(x=>x.score&&!/^n\/?a$/i.test(x.score)).sort((a,b)=>a.year.localeCompare(b.year)).slice(-3);
+  const c={name:P.name,staffId:P.staffId,grade:P.grade||latest?.last.g||"",education:ed,workExperience:work,kpi};
+  if(latest){c.post=latest.last.t;c.department=[latest.last.dept,latest.last.unit].filter(Boolean).join(" · ")}
+  if(W.length)c.dateJoined=W[0].s;
+  return c}
+
+
+/* ---------- Candidate Profile (SuccessFactors print preview, PDF) -> talent card ---------- */
+var CP_PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs",CP_WORKER="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs",cpLib=null;
+function cpLoad(){if(!cpLib)cpLib=import(CP_PDFJS).then(lib=>{lib.GlobalWorkerOptions.workerSrc=CP_WORKER;return lib}).catch(e=>{cpLib=null;throw e});return cpLib}
+async function cpReadItems(file){const lib=await cpLoad();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const items=[];
+  for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const h=pg.getViewport({scale:1}).height;(await pg.getTextContent()).items.forEach(t=>items.push({p:i,x:t.transform[4],y:h-t.transform[5],s:t.str}))}return items}
+async function tcImportCp(files){
+  S.tc.imp={busy:true,msg:"Reading Candidate Profile…",items:[],skipped:[],mode:"replace",src:"cp"};render();
+  try{for(const f of files){S.tc.imp.msg=`Reading ${f.name}…`;render();let c=null;
+      try{const P=cpParse(await cpReadItems(f));c=cpCard(P)}catch(e){console.error(e);S.tc.imp.skipped.push(`${f.name}: ${/fetch|import|network/i.test(String(e&&e.message))?"could not load the PDF reader, check the internet connection":"could not be read"}`);continue}
+      if(!c||!c.name||(!c.staffId&&!c.workExperience.length)){S.tc.imp.skipped.push(`${f.name}: this does not look like a SuccessFactors Candidate Profile print preview`);continue}
+      ["education","workExperience","kpi"].forEach(k=>{if(!c[k].length)delete c[k]});
+      const st=S.staffById?.[String(c.staffId)]||S.staffIdx?.[skey(c.name)];
+      S.tc.imp.items.push({...tcMergePpt(c,S.tc.imp.mode),file:f.name,slide:"",raw:c,sel:true,inStaff:!!st})}
+  }finally{S.tc.imp.busy=false;S.tc.imp.msg="";render()}}
 async function tcImportPpt(files){
   S.tc.imp={busy:true,msg:"Reading PowerPoint…",items:[],skipped:[],mode:"replace"};render();
   const LISTS=["careerAspiration","education","workExperience","keyAchievements","strength","development","nominations","kpi"];
@@ -2134,19 +2199,19 @@ async function tcImportPpt(files){
 
 function tcImpPanel(){const I=S.tc.imp;if(I.busy)return `<div class="panel" style="margin-bottom:14px"><div class="faint">${esc(I.msg||"Reading…")}</div></div>`;
   const n=I.items.filter(x=>x.sel).length;const up=I.items.filter(x=>x.sel&&x.exId).length;
-  return `<div class="panel" style="margin-bottom:14px"><div class="section-head"><div><h3 style="font-size:15px">Upload from PowerPoint</h3><div class="faint" style="font-size:12.5px">${I.items.length} talent card${I.items.length===1?"":"s"} found. Name, position, grade and dates come from the staffing data where the person is listed. Empty sections in a slide never erase what a card already has.</div>
-    ${I.items.some(x=>x.exId)?`<div class="field" style="margin-top:8px;max-width:420px"><label for="tc-imp-mode">For cards that already exist</label><select id="tc-imp-mode" data-tcimpmode><option value="replace" ${I.mode!=="fill"?"selected":""}>Replace sections with what the slide has</option><option value="fill" ${I.mode==="fill"?"selected":""}>Only fill sections that are still empty</option></select></div>`:""}</div>
+  return `<div class="panel" style="margin-bottom:14px"><div class="section-head"><div><h3 style="font-size:15px">${I.src==="cp"?"Upload Candidate Profile":"Upload from PowerPoint"}</h3><div class="faint" style="font-size:12.5px">${I.items.length} talent card${I.items.length===1?"":"s"} found. Name, position, grade and dates come from the staffing data where the person is listed. ${I.src==="cp"?"From the Candidate Profile only education, TNB work history (one line per position) and KPI are taken; key achievements, strength and personal details are never copied.":"Empty sections in a slide never erase what a card already has."}</div>
+    ${I.items.some(x=>x.exId)?`<div class="field" style="margin-top:8px;max-width:420px"><label for="tc-imp-mode">For cards that already exist</label><select id="tc-imp-mode" data-tcimpmode><option value="replace" ${I.mode!=="fill"?"selected":""}>Replace sections with what the ${I.src==="cp"?"profile":"slide"} has</option><option value="fill" ${I.mode==="fill"?"selected":""}>Only fill sections that are still empty</option></select></div>`:""}</div>
     <div class="toolbar"><button class="btn" data-tcimpx>Cancel</button><button class="btn primary" data-tcimpsave ${n&&!I.saving?"":"disabled"}>${I.saving?esc(I.saving):`Save ${n} card${n===1?"":"s"}${up?` (${up} update${up===1?"":"s"})`:""}`}</button></div></div>
     ${I.skipped.length?`<div class="faint" style="font-size:12.5px;color:var(--crit);margin:6px 0">${I.skipped.map(esc).join("<br>")}</div>`:""}
     ${I.items.length?`<div class="tbl-wrap"><table class="tc-table"><thead><tr><th style="width:34px"><input type="checkbox" aria-label="Select all" data-tcimpall ${I.items.every(x=>x.sel)?"checked":""}></th><th>Employee</th><th>Action</th><th>What changes</th><th>Sections filled</th><th>Source</th></tr></thead><tbody>
     ${I.items.map((x,i)=>`<tr><td><input type="checkbox" aria-label="Include ${esc(x.card.name)}" data-tcimpsel="${i}" ${x.sel?"checked":""}></td><td><div class="tc-who">${avatar(x.card,34)}<div><strong>${esc(x.card.name)}</strong><div class="faint mono" style="font-size:11.5px">${esc(x.card.staffId)} · ${esc(x.card.grade||"")}${x.inStaff?"":` · <span style="color:var(--crit)">not in staffing data</span>`}</div></div></div></td>
-      <td><span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;${x.exId?"background:#e3eefa;color:#0a5cab":"background:#e5f5ec;color:#2f8a5f"}">${x.exId?"Update card":"New card"}</span></td><td style="font-size:12.5px;max-width:280px">${x.exId?(x.changed.length?esc(x.changed.join(", ")):`<span class="faint">No change</span>`):`<span class="faint">All sections from the slide</span>`}</td><td class="num">${x.filled}/9</td><td class="faint" style="font-size:12px">${esc(x.file)} · slide ${x.slide}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`}
+      <td><span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;${x.exId?"background:#e3eefa;color:#0a5cab":"background:#e5f5ec;color:#2f8a5f"}">${x.exId?"Update card":"New card"}</span></td><td style="font-size:12.5px;max-width:280px">${x.exId?(x.changed.length?esc(x.changed.join(", ")):`<span class="faint">No change</span>`):`<span class="faint">All sections from the ${I.src==="cp"?"profile":"slide"}</span>`}</td><td class="num">${x.filled}/9</td><td class="faint" style="font-size:12px">${esc(x.file)}${x.slide?` · slide ${x.slide}`:""}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`}
 
 async function tcImpSave(){const I=S.tc.imp;const list=I.items.filter(x=>x.sel);if(!list.length)return;let ok=0,fail=0;
   for(const x of list){I.saving=`Saving ${ok+fail+1} of ${list.length}…`;render();
     try{const d=tcClean(x.card);let id=x.exId;if(!id){id=(d.staffId||"").replace(/[^A-Za-z0-9_-]/g,"")||("tc-"+Date.now().toString(36));if(S.tc.cards[id])id=id+"-"+Date.now().toString(36)}
       await S.db.doc("talentCards/"+id).set({...d,updatedAt:new Date().toISOString(),updatedBy:S.uid||""});ok++}catch(e){console.error(e);fail++}}
-  if(ok)await logIt(`uploaded ${ok} talent card${ok===1?"":"s"} from PowerPoint`,list.slice(0,20).map(x=>x.card.name).join(", "),"TC");
+  if(ok)await logIt(`uploaded ${ok} talent card${ok===1?"":"s"} from ${I.src==="cp"?"Candidate Profile":"PowerPoint"}`,list.slice(0,20).map(x=>x.card.name).join(", "),"TC");
   S.tc.imp=null;render();toast(fail?`${ok} saved, ${fail} could not be saved. Check your access and connection.`:`${ok} talent card${ok===1?"":"s"} saved`)}
 
 function resizePhoto(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{const m=340,sc=Math.min(1,m/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);res(cv.toDataURL("image/jpeg",0.82))};img.src=fr.result};fr.readAsDataURL(file)})}
@@ -2465,6 +2530,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.review){markReviewed(t.dataset.review,t);return}
   if(t.hasAttribute("data-syncstaff")){if(t.disabled)return;t.disabled=true;t.textContent="Syncing…";syncFromStaffing().catch(e=>{console.error(e);toast("Couldn't sync: "+(e.code||e.message))}).finally(()=>{t.disabled=false;t.textContent="Sync talent cards & successors"});return}
   if(t.hasAttribute("data-tcpptup")){document.getElementById("tc-ppt")?.click();return}
+  if(t.hasAttribute("data-tccpup")){document.getElementById("tc-cp")?.click();return}
   if(t.hasAttribute("data-tcimpx")){S.tc.imp=null;render();return}
   if(t.hasAttribute("data-tcimpsave")){if(S.tc.imp&&!S.tc.imp.saving)tcImpSave();return}
   if(t.hasAttribute("data-tcedit")){S.tc.draft=tcLive(S.tc.cards[S.tc.id]);(S.tc.draft.workExperience||[]).forEach(w=>delete w._live);if(!S.tc.draft.successorStatus?.length)S.tc.draft.successorStatus=blankCard().successorStatus;S.tc.mode="edit";S.editing="tc";render();return}
@@ -2501,6 +2567,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",async e=>{
   const el=e.target;
   if(el.id==="tc-ppt"&&el.files?.length){const fs=[...el.files];el.value="";tcImportPpt(fs);return}
+  if(el.id==="tc-cp"&&el.files?.length){const fs=[...el.files];el.value="";tcImportCp(fs);return}
   if(el.dataset&&el.dataset.tcimpsel!=null&&S.tc.imp){S.tc.imp.items[+el.dataset.tcimpsel].sel=el.checked;render();return}
   if(el.dataset&&el.dataset.tcimpmode!=null&&S.tc.imp){S.tc.imp.mode=el.value;S.tc.imp.items=S.tc.imp.items.map(x=>({...x,...tcMergePpt(x.raw,el.value)}));render();return}
   if(el.dataset&&el.dataset.tcimpall!=null&&S.tc.imp){S.tc.imp.items.forEach(x=>x.sel=el.checked);render();return}
