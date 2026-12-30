@@ -1821,6 +1821,8 @@ function liveGrade(name,stored){return S.staffIdx?.[skey(name)]?.g||stored||""}
 function wkDate(y){y=String(y||"");const d=typeof pptDate==="function"?pptDate(y):"";if(d)return Date.parse(d);const m=y.match(/(19|20)\d\d/);return m?Date.UTC(+m[0],0,1):null}
 function wkSort(list){let prev=Infinity;const xs=(list||[]).map((w,i)=>{const t=wkDate(w.year);const k=t==null?prev:t;prev=k;return {w,k,i}});
   return xs.sort((a,b)=>b.k-a.k||a.i-b.i).map(x=>x.w)}
+/* Talent card view, slide view and PPT show the latest 5 positions; the full history stays in the data */
+const WK_TOP=5;
 const wkKey=s=>String(s||"").toLowerCase().replace(/\([^)]*\)/g," ").replace(/[^a-z0-9]/g,"");
 function tcLive(c0){if(!c0)return c0;const c=JSON.parse(JSON.stringify(c0));const st=tcStaffRow(c);
   if(st){const job=st.job&&st.job!==st.pos&&st.job!==st.dept?st.job:"";
@@ -1906,7 +1908,7 @@ function tcViewBody(c){
     <div class="eyebrow" style="margin:10px 0 4px">Successor status${live?` · named for ${live.n} position${live.n>1?"s":""}`:""}</div>
     <table class="tc-mini"><thead><tr><th>Readiness</th><th>Total</th><th>Status</th></tr></thead><tbody>${ss.map(r=>`<tr><td><span class="chip c${rank[r.label]}">${r.label}</span></td><td class="num">${esc(r.total)}</td><td>${esc(r.status)}</td></tr>`).join("")}</tbody></table>${live?`<div class="faint" style="font-size:11.5px;margin-top:4px">Totals come live from the succession plan.</div>`:""}`,"span2")}
   ${P("Education",(c.education||[]).length?`<ul class="tc-ul">${c.education.map(e=>`<li><strong>${esc(e.level)}</strong>${e.detail?` · ${esc(e.detail)}`:""}${e.year?` <span class="faint">(${esc(e.year)})</span>`:""}</li>`).join("")}</ul>`:`<span class="faint">—</span>`)}
-  ${P("Work experience",(c.workExperience||[]).length?`<ul class="tc-ul">${c.workExperience.map(w=>`<li>${w.year?`<span class="mono faint" style="font-size:12px">${esc(w.year)}</span> `:""}<strong>${esc(w.post)}</strong>${w.dept?` · ${esc(w.dept)}`:""}${w.company?` <span class="faint">(${esc(w.company)})</span>`:""}</li>`).join("")}</ul>`:`<span class="faint">—</span>`)}
+  ${P("Work experience",(c.workExperience||[]).length?`<ul class="tc-ul">${(S.tc.wkAll?c.workExperience:c.workExperience.slice(0,WK_TOP)).map(w=>`<li>${w.year?`<span class="mono faint" style="font-size:12px">${esc(w.year)}</span> `:""}<strong>${esc(w.post)}</strong>${w.dept?` · ${esc(w.dept)}`:""}${w.company?` <span class="faint">(${esc(w.company)})</span>`:""}</li>`).join("")}</ul>${c.workExperience.length>WK_TOP?`<button class="linkish" style="font-size:12px;margin-top:4px" data-tcwkall>${S.tc.wkAll?"Show the latest "+WK_TOP+" only":`+ ${c.workExperience.length-WK_TOP} earlier position${c.workExperience.length-WK_TOP===1?"":"s"} (kept for reference, not in the PPT)`}</button>`:""}`:`<span class="faint">—</span>`)}
   ${P("Key achievements",ul(c.keyAchievements))}
   ${P("Strength",ul(c.strength)+(c.assessmentSource?`<div class="faint" style="font-size:11.5px">Source: ${esc(c.assessmentSource)}</div>`:""))}
   ${P("Development",ul(c.development)+(c.assessmentSource?`<div class="faint" style="font-size:11.5px">Source: ${esc(c.assessmentSource)}</div>`:""))}
@@ -2235,7 +2237,7 @@ function slideBlocks(c){
       sub:"Successor status",table:{w:[.36,.24,.4],head:["Readiness","Total","Status"],rows:ss.map(r=>[r.label,r.total===""?"—":String(r.total),r.status||""])}},
     edu:{t:"Education",table:(c.education||[]).length?((c.education.some(e=>e.detail||e.year))?{w:[.25,.75],rows:c.education.map(e=>[e.level||"",[e.detail,e.year].filter(Boolean).join(" · ")])}:{w:[1],rows:c.education.map(e=>[e.level||""])}):null,lines:(c.education||[]).length?[]:[{s:"—"}]},
     ach:{t:"Key achievements",lines:list(c.keyAchievements)},
-    work:{t:"Work experience",table:(c.workExperience||[]).length?{w:[.22,.55,.23],rows:c.workExperience.map(w=>[w.year||"",[w.post,w.dept].filter(Boolean).join(" · "),w.company||""])}:null,lines:(c.workExperience||[]).length?[]:[{s:"—"}]},
+    work:{t:"Work experience",table:(c.workExperience||[]).length?{w:[.22,.55,.23],rows:c.workExperience.slice(0,WK_TOP).map(w=>[w.year||"",[w.post,w.dept].filter(Boolean).join(" · "),w.company||""])}:null,lines:(c.workExperience||[]).length?[]:[{s:"—"}]},
     str:{t:"Strength",lines:list(c.strength),src:c.assessmentSource},
     nom:{t:"Previous / current nominations",table:noms.length?{w:[.44,.14,.2,.22],head:["Position","Ready","Status","Date"],rows:noms.map(n=>[n.position,n.readiness||"",n.live||/^named/i.test(n.status||"")?"Named":(n.status||""),n.approvalDate?fmtD(n.approvalDate):""])}:null,lines:noms.length?[]:[{s:"No nominations recorded"}]},
     dev:{t:"Development",lines:list(c.development),src:c.assessmentSource}
@@ -2530,6 +2532,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.review){markReviewed(t.dataset.review,t);return}
   if(t.hasAttribute("data-syncstaff")){if(t.disabled)return;t.disabled=true;t.textContent="Syncing…";syncFromStaffing().catch(e=>{console.error(e);toast("Couldn't sync: "+(e.code||e.message))}).finally(()=>{t.disabled=false;t.textContent="Sync talent cards & successors"});return}
   if(t.hasAttribute("data-tcpptup")){document.getElementById("tc-ppt")?.click();return}
+  if(t.hasAttribute("data-tcwkall")){S.tc.wkAll=!S.tc.wkAll;render();return}
   if(t.hasAttribute("data-tccpup")){document.getElementById("tc-cp")?.click();return}
   if(t.hasAttribute("data-tcimpx")){S.tc.imp=null;render();return}
   if(t.hasAttribute("data-tcimpsave")){if(S.tc.imp&&!S.tc.imp.saving)tcImpSave();return}
